@@ -27,7 +27,7 @@ jobs:
       - name: Bootstrap and verify saved starter
         working-directory: fresh-bootstrap
         run: |
-          npm run bootstrap -- --archive ./engine/artifacts/multiplayer-game-developer-kit-0.5.0-d0f46931f56b.zip
+          npm run bootstrap -- --archive ./engine/artifacts/multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip
           npm run studio:handoff:test
           node studio/scripts/starter-runtime-test.mjs
 
@@ -39,7 +39,7 @@ jobs:
         with:
           node-version: 24
       - run: |
-          npm run setup -- --archive ./engine/artifacts/multiplayer-game-developer-kit-0.5.0-d0f46931f56b.zip
+          npm run setup -- --archive ./engine/artifacts/multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip
       - run: npm run studio:runtime-sections:test
       - run: npm run studio:game-export-endpoint:test
 

@@ -25,3 +25,6 @@ dist/
 .env
 .env.*
 !.env.example
+
+!/engine/artifacts/multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip
+!/engine/artifacts/multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip.sha256
