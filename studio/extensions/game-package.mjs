@@ -59,6 +59,9 @@ export function buildGamePackage({ model, theme, campaign: input, media }) {
   if (!registration) {
     throw new TypeError(`No Engine campaign adapter registered for Studio model "${model}".`);
   }
+  if (input?.levels?.some?.(level => level.lighting) && GAME_PACKAGE_SDK_VERSION === "0.3.0") {
+    throw new TypeError("Exporting level lighting requires an Engine kit with game-package SDK 0.4.0 or newer.");
+  }
   const campaign = validateGameCampaign(input);
   const campaignBytes = encode(campaign);
   if (campaignBytes.length > MAX_GAME_CAMPAIGN_BYTES) throw new RangeError("Campaign exceeds the package byte limit.");

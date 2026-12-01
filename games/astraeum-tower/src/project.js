@@ -477,10 +477,10 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
   if (!document || typeof document !== "object" || Array.isArray(document)) {
     fail("The Floor 1 design must be an object.");
   }
-  const allowedKeys = ["formatVersion", "id", "name", "cellSize", "bounds", "cameraZoom", "layers", "objects",
+  const allowedKeys = ["formatVersion", "id", "name", "cellSize", "bounds", "cameraZoom", "ambientBrightness", "layers", "objects",
     "playableBoundary"];
   const unknownKeys = Object.keys(document).filter(key => !allowedKeys.includes(key));
-  const requiredKeys = allowedKeys.filter(key => !["cameraZoom", "playableBoundary"].includes(key));
+  const requiredKeys = allowedKeys.filter(key => !["cameraZoom", "ambientBrightness", "playableBoundary"].includes(key));
   if (unknownKeys.length || requiredKeys.some(key => !Object.hasOwn(document, key))) {
     fail(`The Floor 1 design must contain ${requiredKeys.join(", ")} and no unknown fields.`);
   }
@@ -492,6 +492,11 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
     fail(`Map dimensions must be multiples of ${MAP_CELL_SIZE} between ${MAP_CELL_SIZE * 2} and ${MAX_MAP_DIMENSION} pixels.`);
   }
   const cameraZoom = document.cameraZoom ?? DEFAULT_CAMERA_ZOOM;
+  const { ambientBrightness } = document;
+  if (ambientBrightness !== undefined &&
+      (!Number.isFinite(ambientBrightness) || ambientBrightness < 0 || ambientBrightness > 1)) {
+    fail("Ambient brightness must be between 0 and 1.");
+  }
   const playableBoundary = Object.hasOwn(document, "playableBoundary")
     ? validatePlayableBoundary(document.playableBoundary) : undefined;
   if (!Number.isFinite(cameraZoom) || cameraZoom < MIN_CAMERA_ZOOM ||
@@ -544,6 +549,7 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
     cellSize: MAP_CELL_SIZE,
     bounds: { ...bounds },
     cameraZoom,
+    ...(ambientBrightness === undefined ? {} : { ambientBrightness }),
     layers: DESIGN_LAYERS.map(layer => ({ ...layer })),
     objects,
     ...(playableBoundary ? { playableBoundary } : {})

@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import {
+  TOWER_AMBIENT_COLOR, TOWER_PLAYER_LIGHT_OFFSET_Y, towerLightingSettings
+} from "./lighting/tower-lighting.js";
 import { ASSET_CATALOG } from "./catalog.js";
 import {
   collisionRect,
@@ -543,6 +546,16 @@ export function createAstraeumCampaign(snapshot, assetCatalog, importedAssetRows
         y: origin.y + root.document.bounds.height / 2,
         zoom: root.document.cameraZoom ?? 1
       },
+      ...(root.document.ambientBrightness === undefined ? {} : {
+        lighting: {
+          ambientBrightness: root.document.ambientBrightness,
+          ambientColor: TOWER_AMBIENT_COLOR,
+          playerRadius: towerLightingSettings.playerLightRadius,
+          playerOffsetY: TOWER_PLAYER_LIGHT_OFFSET_Y,
+          playerIntensity: towerLightingSettings.playerLightIntensity,
+          playerSoftness: towerLightingSettings.playerLightSoftness
+        }
+      }),
       exits
     };
   });
