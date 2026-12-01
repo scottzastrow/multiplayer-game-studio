@@ -303,7 +303,7 @@ function updatePlayerSettings() {
   $("#level-ambient-control").hidden = state.model === generic.MODEL;
   ambient.disabled = state.model === generic.MODEL || cameraZoom.disabled;
   if (document.activeElement !== ambient) {
-    ambient.value = String((state.document?.ambientBrightness ?? towerLightingSettings.ambientBrightness) * 100);
+    ambient.value = String((rootSection()?.document.ambientBrightness ?? towerLightingSettings.ambientBrightness) * 100);
   }
   $("#player-settings-note").textContent = state.model === generic.MODEL
     ? "Generic Grid supports WASD and arrow-key movement. Camera zoom is saved with the current level."
@@ -3545,10 +3545,19 @@ function configureEvents() {
   $("#level-ambient").addEventListener("change", event => {
     const input = event.currentTarget;
     if (input.disabled || !input.value || !input.reportValidity()) return;
-    const ambientBrightness = input.valueAsNumber / 100;
-    if (ambientBrightness === state.document.ambientBrightness) return;
-    commitDocument(validateFloorDocument({ ...state.document, ambientBrightness }));
-    setStatus("Level ambient brightness updated. Save the level to keep this setting.");
+    try {
+      const root = rootSection();
+      if (!root) throw new Error("The level lighting owner is missing from its section set.");
+      const ambientBrightness = input.valueAsNumber / 100;
+      if (ambientBrightness === root.document.ambientBrightness) return;
+      const next = validateFloorDocument({ ...root.document, ambientBrightness });
+      commitToolPreview([{ sectionId: root.sectionId, document: next }],
+        allSections().map(({ sectionId, document }) => ({ sectionId, document })));
+      setStatus("Level ambient brightness updated. Save the level to keep this setting.");
+    } catch (error) {
+      setStatus(`Level ambient brightness could not be updated: ${error.message}`, true);
+      refreshAfterOperation();
+    }
   });
   $("#camera-zoom").addEventListener("input", event => {
     $("#camera-zoom-value").textContent = `${Number(event.target.value).toFixed(1)}×`;

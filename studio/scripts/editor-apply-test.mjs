@@ -12,6 +12,7 @@ import { ASSET_CATALOG } from "../../games/astraeum-tower/src/catalog.js";
 import * as towerProject from "../../games/astraeum-tower/src/project.js";
 import * as generic from "../../games/generic-grid-v1/src/project.js";
 import * as towerRender from "../../games/astraeum-tower/src/design-render.js";
+import { towerLightingSettings } from "../../games/astraeum-tower/src/lighting/tower-lighting.js";
 import * as boundaries from "../playable-boundaries.js";
 import * as terrain from "../world-terrain.js";
 import * as paint from "../world-paint.js";
@@ -22,6 +23,8 @@ import { importedAssetDefinition } from "../project-assets.js";
 
 register("./public-runtime-loader.mjs", import.meta.url);
 const { createLocalGame } = await import("@multiplayer-game/local-preview");
+const { validateGameCampaign } = await import("@multiplayer-game/theme-sdk");
+const { unzipSync } = await import("fflate");
 const { createConnectedPreview, connectedSkin } = await import("../extensions/connected-play.js");
 const { createTowerInteractionState, towerEncounterTuning, towerSettings } =
   await import("../../games/astraeum-tower/src/game.js");
@@ -221,7 +224,7 @@ function editor(model) {
   const browser = browserFixture();
   let fetchHandler = async () => { throw new Error("Unexpected editor fixture request."); };
   const sandbox = createContext({
-    ...browser, towerProject, generic, towerRender, towerEncounterTuning, towerSettings,
+    ...browser, towerProject, generic, towerRender, towerEncounterTuning, towerSettings, towerLightingSettings,
     ...boundaries, ...terrain, ...paint, ...fill, ...coordinates, ...identity,
     fetch: (...args) => fetchHandler(...args),
     createTowerInteractionState,
@@ -288,6 +291,38 @@ function editor(model) {
   const resetFrame = () => { $("#map-canvas").getContext().calls.length = 0; };
   return { ...api, $, tool, asset, drag, key, activate, documents, outline, resetFrame, sandbox,
     setFetch(handler) { fetchHandler = handler; } };
+}
+
+for (const archivedRoot of [false, true]) {
+  const e = editor(towerProject);
+  const { state, $ } = e;
+  const sections = connectedFixture(identity.ASTRAEUM_MODEL).map(section => ({
+    ...section, savedJson: JSON.stringify(section.document)
+  }));
+  state.identity.mapId = sections[0].mapId;
+  state.sections = archivedRoot ? [sections[1]] : sections;
+  state.archivedSections = archivedRoot ? [sections[0]] : [];
+  state.activeSectionId = sections[1].sectionId;
+  state.document = sections[1].document;
+  const originalNeighbor = JSON.stringify(state.document);
+  e.refreshChrome();
+  assert.equal($("#level-ambient").value, "20");
+  const ambient = $("#level-ambient");
+  ambient.value = "37";
+  ambient.valueAsNumber = 37;
+  ambient.dispatch("change", { currentTarget: ambient });
+  assert.equal(sections[0].document.ambientBrightness, 0.37, "brightness belongs to the level root");
+  assert.equal(JSON.stringify(state.document), originalNeighbor, "editing lighting preserves the selected section");
+  assert.equal(state.activeSectionId, "neighbor");
+  assert.equal(state.undo.length, 1);
+  $("#undo").click();
+  assert.equal(sections[0].document.ambientBrightness, undefined);
+  assert.equal(state.activeSectionId, "neighbor");
+  $("#redo").click();
+  assert.equal(sections[0].document.ambientBrightness, 0.37);
+  assert.equal(state.activeSectionId, "neighbor");
+  e.refreshChrome();
+  assert.equal(ambient.value, "37");
 }
 
 {
@@ -411,7 +446,7 @@ for (const model of [generic, towerProject]) {
   $("#level-add").click();
   assert.equal($("#level-unsaved").hidden, false);
   assert.equal($("#level-discard").hidden, false);
-  assert.equal($("#level-submit").textContent, "Save and continue");
+  assert.equal($("#level-submit").textContent, "Save Level and Continue");
   $("#level-cancel").click();
   assert.equal(state.document.name, "Unsaved level name");
   assert.equal(state.identity.mapId, "apply-map");
@@ -2257,6 +2292,94 @@ console.log("Inspector selection -> authored identity -> visible behavior-first 
       await new Promise(ok => setTimeout(ok, 100));
     }
     assert.ok(ready, `Disposable API did not start: ${output}`);
+    {
+      const lightingProjectId = "lighting-fixture";
+      const lightingMapId = "lighting-level";
+      const projectPath = `/api/projects/${lightingProjectId}`;
+      const sectionPath = `${projectPath}/levels/${lightingMapId}/sections`;
+      const fixture = connectedFixture(identity.ASTRAEUM_MODEL);
+      const rootDocument = { ...fixture[0].document, id: lightingMapId };
+      await request(`${projectPath}/maps/${lightingMapId}`, "PUT",
+        { projectId: lightingProjectId, model: identity.ASTRAEUM_MODEL, document: rootDocument });
+      const initial = await request(sectionPath);
+      await request(sectionPath, "POST", { gridX: 1, gridY: 0, revision: initial.revision });
+      const e = editor(towerProject);
+      const { state, $, sandbox } = e;
+      sandbox.fetch = (address, options = {}) => fetch(origin + address, options);
+      const loaded = await e.fetchDesign({ projectId: lightingProjectId, mapId: lightingMapId });
+      e.installDesign({ projectId: lightingProjectId, mapId: lightingMapId },
+        loaded.payload, loaded.document, loaded.assets, loaded.sectionData);
+      const neighbor = state.sections.find(section => section.mapId !== lightingMapId);
+      $("#section-select").dispatch("change", { target: { value: neighbor.sectionId } });
+      const ambient = $("#level-ambient");
+      ambient.value = "37";
+      ambient.valueAsNumber = 37;
+      ambient.dispatch("change", { currentTarget: ambient });
+      await $("#save").clickAsync();
+      assert.equal($("#save-state").classList.contains("saved"), true, $("#status").textContent);
+      const saved = await request(sectionPath);
+      assert.equal(saved.sections.find(section => section.mapId === lightingMapId).document.ambientBrightness, 0.37);
+      assert.equal(saved.sections.find(section => section.sectionId === neighbor.sectionId).document.ambientBrightness, undefined);
+      let playBrightness;
+      const globals = Object.fromEntries(["document", "window", "navigator", "CustomEvent"].map(name =>
+        [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+      Object.defineProperties(globalThis, {
+        document: { configurable: true, value: sandbox.document },
+        window: { configurable: true, value: sandbox.window },
+        navigator: { configurable: true, value: { getGamepads: () => [] } },
+        CustomEvent: { configurable: true, value: sandbox.CustomEvent }
+      });
+      Object.assign(sandbox, {
+        createConnectedPreview: (sections, options) => {
+          const preview = createConnectedPreview(sections, options);
+          playBrightness = preview.primaryDocument.ambientBrightness;
+          return preview;
+        },
+        connectedSkin,
+        createLocalGame,
+        requestAnimationFrame: callback => callback(),
+        mountLocalPreview: (host, game, factory) => {
+          const slots = new Map(["world", "hud", "controls"].map(name => {
+            const element = sandbox.document.createElement("section");
+            host.append(element);
+            return [name, element];
+          }));
+          const skin = factory.mount({ slots, dispatchInput: input => game.sendInput("aries", input) });
+          const canvas = slots.get("world").querySelector("canvas");
+          canvas.clientWidth = 800;
+          canvas.clientHeight = 600;
+          skin.handleViewport(800, 600, 1);
+          skin.handleSnapshot(game.snapshot);
+          skin.render();
+          playBrightness = Number(canvas.dataset.ambientBrightness);
+          return { dispose() { skin.dispose(); } };
+        }
+      });
+      sandbox.window.setInterval = () => 1;
+      sandbox.window.clearInterval = () => {};
+      sandbox.ResizeObserver = class { observe() {} disconnect() {} };
+      try {
+        await $("#play").clickAsync();
+        assert.equal(state.play.phase, "playing", $("#play-error-message").textContent);
+        assert.equal(playBrightness, 0.37, "the mounted Studio Play skin renders the saved root lighting");
+        $("#stop").click();
+      } finally {
+        for (const [name, descriptor] of Object.entries(globals)) {
+          if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+          else delete globalThis[name];
+        }
+      }
+      const exported = await fetch(`${origin}${projectPath}/export-game`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ project: "Lighting fixture", version: "1.0.0", author: "Fixture author" })
+      });
+      assert.equal(exported.status, 200, await exported.clone().text());
+      const entries = unzipSync(new Uint8Array(await exported.arrayBuffer()));
+      const campaign = validateGameCampaign(JSON.parse(Buffer.from(entries["campaign.json"]).toString("utf8")));
+      assert.equal(campaign.levels[0].lighting.ambientBrightness, 0.37,
+        "the ZIP contains the value saved through the non-root editor");
+      assert.deepEqual(await request(sectionPath), saved, "Play and export do not alter the saved level");
+    }
     const source = towerProject.createBlankDocument(sourceId, "Source");
     source.objects = [towerProject.createDesignObject("portal", "prop-stairs-rune", { x: 336, y: 336 }, 0)];
     const destination = towerProject.createBlankDocument(destinationId, "Destination");
