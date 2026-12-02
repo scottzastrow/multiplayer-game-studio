@@ -38,6 +38,7 @@ import {
   towerSettings,
   towerEncounterTuning
 } from "../../games/astraeum-tower/src/game.js";
+import { towerLightingSettings } from "../../games/astraeum-tower/src/lighting/tower-lighting.js";
 import { towerSkinFactory } from "../../games/astraeum-tower/src/skin.js";
 import {
   MAX_MAP_DIMENSION as RUNTIME_MAX_MAP_DIMENSION,
@@ -298,6 +299,12 @@ function updatePlayerSettings() {
   $("#camera-zoom-value").textContent = `${Number(cameraZoom?.value ?? towerProject.DEFAULT_CAMERA_ZOOM).toFixed(1)}×`;
   if (cameraZoom) cameraZoom.disabled = !state.document || isPlaying() || state.saving || state.switching ||
     Boolean(state.fillPreview || state.boundaryDraft || state.pointerMode);
+  const ambient = $("#level-ambient");
+  $("#level-ambient-control").hidden = state.model === generic.MODEL;
+  ambient.disabled = state.model === generic.MODEL || cameraZoom.disabled;
+  if (document.activeElement !== ambient) {
+    ambient.value = String((rootSection()?.document.ambientBrightness ?? towerLightingSettings.ambientBrightness) * 100);
+  }
   $("#player-settings-note").textContent = state.model === generic.MODEL
     ? "Generic Grid supports WASD and arrow-key movement. Camera zoom is saved with the current level."
     : "Camera zoom is saved with the current level; control mode remains a local browser preference.";
@@ -3535,6 +3542,23 @@ function configureEvents() {
   $("#clear-level-contents").addEventListener("click", showClearContentsDialog);
   $("#clear-contents-confirm").addEventListener("click", clearLevelContents);
   $("#clear-contents-cancel").addEventListener("click", () => $("#clear-contents-dialog").close());
+  $("#level-ambient").addEventListener("change", event => {
+    const input = event.currentTarget;
+    if (input.disabled || !input.value || !input.reportValidity()) return;
+    try {
+      const root = rootSection();
+      if (!root) throw new Error("The level lighting owner is missing from its section set.");
+      const ambientBrightness = input.valueAsNumber / 100;
+      if (ambientBrightness === root.document.ambientBrightness) return;
+      const next = validateFloorDocument({ ...root.document, ambientBrightness });
+      commitToolPreview([{ sectionId: root.sectionId, document: next }],
+        allSections().map(({ sectionId, document }) => ({ sectionId, document })));
+      setStatus("Level ambient brightness updated. Save the level to keep this setting.");
+    } catch (error) {
+      setStatus(`Level ambient brightness could not be updated: ${error.message}`, true);
+      refreshAfterOperation();
+    }
+  });
   $("#camera-zoom").addEventListener("input", event => {
     $("#camera-zoom-value").textContent = `${Number(event.target.value).toFixed(1)}×`;
   });
@@ -3838,7 +3862,7 @@ function configureLevels() {
           .map(level => new Option(level.name, level.mapId)));
       $("#level-unsaved").hidden = !dirty();
       $("#level-discard").hidden = !dirty();
-      $("#level-submit").textContent = dirty() ? "Save and continue" : deleting ? "Confirm delete" : "Continue";
+      $("#level-submit").textContent = dirty() ? "Save Level and Continue" : deleting ? "Confirm delete" : "Continue";
       $("#level-error").textContent = "";
       $("#level-dialog").showModal();
     });

@@ -55,19 +55,19 @@ npm --version   # npm 11.x
 
 The root `package.json` declares Node `>=24 <25` and npm `>=11 <12`;
 use those versions rather than relying on npm to enforce its engines field.
-`engine\developer-kit.lock.json` pins kit 0.5.0, Engine revision
-`d0f46931f56b90298b3209010581a0ffd7f79561`, and archive SHA-256
-`e8ce6ecea7da50db34610ee4c54e7a56480c57a1b2ac505dc5c73afb9370d2d1`.
+`engine\developer-kit.lock.json` pins kit 0.6.0, Engine revision
+`0a721fbe79d9fce52ef4261314b8b835d17c6d45`, and archive SHA-256
+`c857054424151bffb450ffc292274abe8f25ce162dee87ff0e4a4bbe21835963`.
 The repository artifact is
-`engine\artifacts\multiplayer-game-developer-kit-0.5.0-d0f46931f56b.zip`
+`engine\artifacts\multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip`
 with its adjacent sidecar; it is not a published Engine release. The installed
-kit's 63 distributed file checksums passed. For an authorized kit selection,
+kit's distributed file checksums are verified by setup. For an authorized kit selection,
 verify and run setup from the Git root:
 
 ```powershell
-Get-FileHash .\engine\artifacts\multiplayer-game-developer-kit-0.5.0-d0f46931f56b.zip -Algorithm SHA256
-npm run setup -- --archive .\engine\artifacts\multiplayer-game-developer-kit-0.5.0-d0f46931f56b.zip
-node .\engine\kits\0.5.0-d0f46931f56b\tools\checksums.mjs
+Get-FileHash .\engine\artifacts\multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip -Algorithm SHA256
+npm run setup -- --archive .\engine\artifacts\multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip
+node .\engine\kits\0.6.0-0a721fbe79d9\tools\checksums.mjs
 ```
 
 Use `--upgrade` only when intentionally replacing a different selected kit,
@@ -80,13 +80,13 @@ selection without explicit `--upgrade`; it also runs `npm ci` for Vite and its
 pinned tooling, so a fresh install needs npm registry access. Do not run
 `npm ci` directly in `games\sample\`; there is no root dependency install step.
 The supplied starter retains its 0.4.0 capture pin and separately records the
-selected 0.5.0 kit as verified for restore. Bootstrap checks the restore pin;
+selected 0.6.0 kit as verified for restore. Bootstrap checks the restore pin;
 it does not alter the capture provenance.
 
-An existing 0.4.0 dependency junction can be migrated after the tracked lock
-changes to 0.5.0: use `setup -- --archive <0.5.0-zip> --upgrade`, not
+An existing 0.5.0 dependency junction can be migrated after the tracked lock
+changes to 0.6.0: use `setup -- --archive <0.6.0-zip> --upgrade`, not
 `bootstrap --replace-existing`. Setup recognizes only the matching prior kit
-identity and inventory fingerprints recorded by 0.5.0, preserves the old kit
+identity and inventory fingerprints recorded by 0.6.0, preserves the old kit
 and dependency directory, and refuses unrecognized links. The disposable
 `npm run kit:upgrade:test` covers the prior-installation transition, saved
 database preservation, link refusal and fresh bootstrap.
@@ -110,7 +110,7 @@ row count, per-file hashes, kit pin and source provenance;
 The supplied starter manifest names kit 0.4.0, archive SHA-256
 `62b4b582eee4913277ac9729349f6620e316539ce9056a73bfb98f48aa0cb233` and
 Engine revision `6cd1d52906da084a8c3bc92ca006cf1e6288b326` for capture.
-Its `verifiedRestoreKit` separately records 0.5.0, the selected archive hash
+Its `verifiedRestoreKit` separately records 0.6.0, the selected archive hash
 and revision; restore compares all three fields to the lock. Older manifests
 without that field continue to use their capture kit for the same strict check.
 The different 0.5.0 snapshot described in the root README is not this payload.
@@ -265,8 +265,10 @@ when a behavior changes, rather than copying old milestone prose into new help.
   and never creates replacement spawns.
 - **Player Settings** currently selects Keyboard Only, Keyboard + Mouse, or
   Game Controller for Astraeum and exposes the level's saved gameplay camera
-  zoom. Input mode is local preview behavior; camera zoom is saved with the
-  level. Editor pan/zoom is independent.
+  zoom and ambient brightness (0-100%, default 20%). Input mode is local
+  preview behavior; the lighting value belongs to the level root, even when
+  another section is selected or the root is archived. Save persists it for
+  Play and campaign export. Editor pan/zoom is independent.
 - **Save** or Ctrl+S writes the complete current level draft, including section
   membership and documents, atomically to SQLite. **Play** previews the
   current selected level, including unsaved edits; **Stop** returns to the
@@ -556,10 +558,10 @@ game code.
 
 For this pin, start with:
 
-- `engine\kits\0.5.0-d0f46931f56b\API.md` and the installed
+- `engine\kits\0.6.0-0a721fbe79d9\API.md` and the installed
   `@multiplayer-game\theme-sdk\dist\index.d.ts` and
   `@multiplayer-game\local-preview\dist\*.d.ts`.
-- `engine\kits\0.5.0-d0f46931f56b\sample\src\settings.js`,
+- `engine\kits\0.6.0-0a721fbe79d9\sample\src\settings.js`,
   `sample\src\game.js`, `sample\src\skin.js`, and `sample\theme.json`.
   The packaged `sample\src\connected-sections.js` and
   `sample\connected-sections.mjs` demonstrate the public world contract.
@@ -749,6 +751,22 @@ and Astraeum's artwork, collision, and movement checks still pass.
 ## 5. Verification
 
 ### Evidence labels and choosing commands
+
+The ambient-lighting review follow-up on `feature/astraeum-ambient-lighting`
+uses kit 0.6.0 at Engine `0a721fbe79d9fce52ef4261314b8b835d17c6d45`.
+`npm run studio:apply:test` exercises the registered non-root editor change,
+active/archived root history, disposable API Save, mounted Tower skin and
+exported campaign ZIP with substituted browser I/O. It is not native-browser,
+server import or multiplayer acceptance. The follow-up was uncommitted at
+that verification; the branch's PR head was `9d3b5e4`.
+
+The one disposable Chrome smoke attempt stopped at **Opening Floor 1...**
+before the editor was ready, so no browser lighting, Save, Play or ZIP
+assertions ran. Six artwork images loaded and eleven had not completed at the
+timeout; no browser exception or API response was recorded. This does not
+establish the cause. Diagnostics and the isolated fixture are retained under
+`studio\data\sections-smoke-WjchZw\`; the automated editor/API/skin/ZIP
+checks above remain separate evidence.
 
 Use these labels in help, change notes and handoffs:
 
@@ -2594,17 +2612,17 @@ without authorization. Distinguish **uncommitted** work in the working tree,
 ### Compatibility and Git provenance
 
 `engine\developer-kit.lock.json` is the authoritative selected-kit receipt.
-The selected kit 0.5.0 uses Theme SDK 0.3.0 and Protocol/Local Preview 0.1.0
-at Engine `d0f46931f56b90298b3209010581a0ffd7f79561` (source state
+The selected kit 0.6.0 uses Theme SDK 0.3.0 and Protocol/Local Preview 0.1.0
+at Engine `0a721fbe79d9fce52ef4261314b8b835d17c6d45` (source state
 `committed`) and archive SHA-256
-`e8ce6ecea7da50db34610ee4c54e7a56480c57a1b2ac505dc5c73afb9370d2d1`.
+`c857054424151bffb450ffc292274abe8f25ce162dee87ff0e4a4bbe21835963`.
 It also records companion tooling revision
 `scottzastrow/multiplayer-game-themes@778319f578b25081420e3334e1e68fa4de7540ec`
 and reused-tooling provenance; do not imply those tools were rebuilt from a
 currently available companion checkout. The kit version differs from its
 package versions. The archive and sidecar are repository artifacts under
-`engine\artifacts\`; their hash and all 63 installed-kit file checksums were
-verified locally. This is not a published Engine release.
+`engine\artifacts\`; setup verifies their hash and the installed-kit file
+checksums. This is not a published Engine release.
 
 The supplied Astraeum starter manifest records source commit
 `83d9c92efe235d0ecc9d17761212f4401a83359a`, the captured working-tree state,
@@ -2613,7 +2631,7 @@ kit 0.4.0/archive SHA-256
 (Engine revision `6cd1d52906da084a8c3bc92ca006cf1e6288b326`), and
 starter-data SHA-256
 `a4f53230f2c871818b938c7423f633745a0209b8a0b99fc67546af649620bf89`.
-The separate verified restore-kit receipt matches selected kit 0.5.0 and is
+The separate verified restore-kit receipt matches selected kit 0.6.0 and is
 checked strictly without changing the original capture pin or SQLite payload.
 The source state is uncommitted at capture; do not imply this handoff is
 published.

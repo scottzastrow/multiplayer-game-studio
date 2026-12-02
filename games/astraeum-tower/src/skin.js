@@ -393,8 +393,11 @@ export function towerSkinFactory(
   preferredControlMode = CONTROL_MODES.keyboardMouse,
   connectedWorld = null
 ) {
-  const initialLightingSettings = createTowerLightingSettings(lightingOptions);
   const design = validateFloorDocument(project, assetCatalog);
+  const initialLightingSettings = createTowerLightingSettings({
+    ...lightingOptions,
+    ...(design.ambientBrightness === undefined ? {} : { ambientBrightness: design.ambientBrightness })
+  });
   const grid = floorDocumentGrid(design, assetCatalog);
   const map = connectedWorld
     ? { bounds: { width: connectedWorld.bounds.right - connectedWorld.bounds.x,

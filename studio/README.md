@@ -36,7 +36,7 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 ## First checkout: restore Astraeum
 
 The starter was captured with Engine kit 0.4.0 and has separately been
-verified for restore with the selected 0.5.0 kit. Follow the root bootstrap
+verified for restore with the selected 0.6.0 kit. Follow the root bootstrap
 instructions for a fresh checkout, then open the existing game with
 **Open Game > Astraeum Tower** and
 continue in its saved levels. Do not choose **New Game**, recreate Floor 1, or
@@ -244,6 +244,12 @@ follows the player, clamps to world bounds and centers a world smaller than
 the viewport, without automatic fit-to-window scaling. Connected Play uses
 the level root's camera zoom, not whichever section happens to be selected.
 
+Astraeum's **Level ambient brightness** is an integer percentage from 0 to
+100 (default 20). Change it in Edit mode and Save; it applies to the whole
+level regardless of the selected section, including when its original root
+section is archived. Studio Play uses the authored value, and exporting a
+saved campaign includes it in the level's lighting.
+
 Astraeum's **Control mode** is a local browser preference, not per-character
 or server match configuration. Opening settings clears held input.
 
@@ -395,9 +401,9 @@ substituted DOM/Canvas I/O is not native-browser visual acceptance.
 | Automatic Astraeum progression and exact Stop restoration | Focused disposable real-runtime/registered-input fixtures passed; native-browser acceptance not established |
 | Connected native-browser acceptance | Still open; recorded startup attempts blocked at **Opening Floor 1...**. Do not relaunch loops or call this passed |
 | Arbitrary source-game ZIP adaptation | Assistant-guided inspection/extraction/porting, not an implemented universal importer |
-| Complete-game export | Export Game is available for a saved Astraeum campaign, using the 0.5.0 package contract. Enter **Game Name**, **Version** (for example `1.0.1`) and **Author**; the package ID stays `astraeum`, and individual artwork credits are preserved. Save and export or Cancel when the draft is dirty. A disposable copy of the saved campaign was rejected because active Level2 has no authored exit to Level3; level-list ordering is not the cause. Add the intended explicit rune destination in the Inspector and Save. No saved-campaign ZIP has been produced; see the [Engine handoff](docs/GAME-EXPORT-HANDOFF.md) |
-| Export reports no safe reserved start | Provide a second safe floor cell within the playable boundary. For the campaign's starting level, kit 0.5.0 requires that cell in the same section as Aries; later levels can use another active section. |
-| Export reports an unsupported object collision | Kit 0.5.0 cannot represent the exact small optional collision on barrels, crates, pots or chests. The error identifies the level, section and object; change or disable its collision before exporting. Studio does not silently resize it. |
+| Complete-game export | Export Game is available for a saved Astraeum campaign with the selected 0.6.0 kit. Enter **Game Name**, **Version** (for example `1.0.1`) and **Author**; the package ID stays `astraeum`, and individual artwork credits are preserved. Save and export or Cancel when the draft is dirty. A disposable copy of the saved campaign was rejected because active Level2 has no authored exit to Level3; level-list ordering is not the cause. Add the intended explicit rune destination in the Inspector and Save. No saved-campaign ZIP has been produced; see the [Engine handoff](docs/GAME-EXPORT-HANDOFF.md) |
+| Export reports no safe reserved start | Provide a second safe floor cell within the playable boundary. For the campaign's starting level, the selected kit requires that cell in the same section as Aries; later levels can use another active section. |
+| Export reports an unsupported object collision | The selected kit cannot represent the exact small optional collision on barrels, crates, pots or chests. The error identifies the level, section and object; change or disable its collision before exporting. Studio does not silently resize it. |
 | Server upload / deployment | No Studio upload/publish workflow or verified Astraeum server installation; theme-package support in Engine is not evidence this game can upload |
 | Multiplayer / online play | No established Astraeum multiplayer, authoritative-server, online lobby or collaborative editing support. Local preview proves none of these |
 | Configurable match rules | No Studio match-rule authoring or Tower consumption of generic protocol defaults; Player Settings is controls/camera, not rounds, teams, wins or lobby settings |
@@ -406,9 +412,9 @@ substituted DOM/Canvas I/O is not native-browser visual acceptance.
 **Engine web-client release (2026-11-18):** Engine
 [PR #8](https://github.com/scottzastrow/multiplayer-game-engine/pull/8)
 updates the production host's session-creation selector; it does not change
-the public SDK or Developer Kit. Studio remains pinned to kit 0.5.0 at Engine
+the public SDK or Developer Kit. Studio was then pinned to kit 0.5.0 at Engine
 revision `d0f46931f56b90298b3209010581a0ffd7f79561`; no kit upgrade or Studio
-application change is part of this release. The Engine's authenticated deployed
+application change was part of that release. The Engine's authenticated deployed
 browser acceptance is still pending, and this note does not claim Studio or
 multiplayer acceptance.
 

@@ -18,7 +18,7 @@ import { sha256 } from "../asset-import.js";
 register("./public-runtime-loader.mjs", import.meta.url);
 const { unzipSync } = await import("fflate");
 const { validateGameCampaign } = await import("@multiplayer-game/theme-sdk");
-const { GamePackageManifestSchema, calculateThemePackageDigest } =
+const { GAME_PACKAGE_SDK_VERSION, GamePackageManifestSchema, calculateThemePackageDigest } =
   await import("@multiplayer-game/theme-sdk/package");
 
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
@@ -206,6 +206,28 @@ try {
   assert.deepEqual(new Uint8Array(await recovered.arrayBuffer()), zipBytes,
     "restoring artwork produces the identical package after failed requests");
   assert.deepEqual(records(), before, "recovery export must not change database records");
+  for (const [brightness, version] of [[0.2, "1.0.2"], [0.4, "1.0.3"]]) {
+    const databaseWriter = new DatabaseSync(database);
+    try {
+      databaseWriter.prepare("UPDATE maps SET document_json = ? WHERE project_id = ? AND map_id = ?")
+        .run(JSON.stringify({ ...document, ambientBrightness: brightness }), projectId, mapId);
+    } finally {
+      databaseWriter.close();
+    }
+    const savedRecords = records();
+    const litExport = await exportGame({ version });
+    if (GAME_PACKAGE_SDK_VERSION === "0.3.0") {
+      assert.equal(litExport.status, 400);
+      assert.match((await litExport.json()).error, /level lighting requires an Engine kit/);
+    } else {
+      assert.equal(litExport.status, 200, await litExport.clone().text());
+      const litEntries = unzipSync(new Uint8Array(await litExport.arrayBuffer()));
+      const litCampaign = validateGameCampaign(JSON.parse(Buffer.from(litEntries["campaign.json"]).toString("utf8")));
+      assert.equal(litCampaign.levels[0].lighting.ambientBrightness, brightness);
+    }
+    assert.deepEqual(records(), savedRecords, "lighting export must not change the saved level");
+  }
+
   console.log("Export endpoint: ZIP manifest, artwork, database preservation, missing media and hash mismatch passed.");
 } finally {
   if (service && service.exitCode === null && service.signalCode === null) {

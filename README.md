@@ -22,7 +22,9 @@ Use Git, **Node.js 24.x**, **npm 11.x**, and a modern browser. On Windows,
 open PowerShell. On macOS, open Terminal and ensure `unzip` is available.
 An IDE is optional. Run setup from the repository root.
 
-For a fresh checkout, run these commands on either platform:
+For a fresh checkout, run these commands on either platform. Until this
+feature branch is merged, select it separately to use the 0.6.0 instructions
+below; `main` may still select the historical 0.4.0 baseline.
 
 ```sh
 git clone --branch main https://github.com/scottzastrow/multiplayer-game-studio.git
@@ -31,14 +33,14 @@ node --version
 npm --version
 ```
 
-### Shared 0.4.0 starter baseline
+### Historical 0.4.0 starter baseline
 
 The shared `main` baseline supplies its Engine kit as a repository artifact:
 [kit 0.4.0 ZIP](engine/artifacts/multiplayer-game-developer-kit-0.4.0-6cd1d52906da.zip)
 and [SHA-256 sidecar](engine/artifacts/multiplayer-game-developer-kit-0.4.0-6cd1d52906da.zip.sha256).
 On a checkout of `main` whose lock selects 0.4.0, bootstrap verifies the ZIP
 and uses Windows PowerShell or `unzip` on macOS/Linux. These commands apply
-to that baseline, **not to this 0.5.0 export branch**:
+to that baseline, **not to the selected 0.6.0 kit described below**:
 
 ```sh
 npm run bootstrap -- --archive ./engine/artifacts/multiplayer-game-developer-kit-0.4.0-6cd1d52906da.zip
@@ -77,29 +79,30 @@ adaptation workflow. Both payloads are ordinary Git files on `main`
 (kit ZIP: 1,757,632 bytes; starter SQLite: 995,328 bytes), not Git LFS pointers
 or machine-local dependencies. No separate Release download is required.
 
-### Selected 0.5.0 export kit
+### Selected 0.6.0 export kit
 
-This branch's lock and sample dependencies select kit **0.5.0**, Theme SDK
-**0.3.0**, Engine revision `d0f46931f56b90298b3209010581a0ffd7f79561`,
+This branch's lock and sample dependencies select kit **0.6.0**, Theme SDK
+**0.3.0**, Engine revision `0a721fbe79d9fce52ef4261314b8b835d17c6d45`,
 archive SHA-256
-`e8ce6ecea7da50db34610ee4c54e7a56480c57a1b2ac505dc5c73afb9370d2d1`.
+`c857054424151bffb450ffc292274abe8f25ce162dee87ff0e4a4bbe21835963`.
 The exact archive and sidecar are supplied as repository artifacts in
-`engine/artifacts/`. In a fresh checkout, install the kit and restore the
+`engine/artifacts/`. In a fresh checkout of this branch (or a later branch
+with the same lock), install the kit and restore the
 curated starter with:
 
 ```sh
-npm run bootstrap -- --archive ./engine/artifacts/multiplayer-game-developer-kit-0.5.0-d0f46931f56b.zip
+npm run bootstrap -- --archive ./engine/artifacts/multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip
 npm run studio:dev
 ```
 
 The supplied starter was captured with **0.4.0**; its manifest separately
-records **0.5.0** as the verified restore kit. Restore checks that kit's
+records **0.6.0** as the verified restore kit. Restore checks that kit's
 version, archive hash and Engine revision. The database and original capture
 provenance are unchanged. Existing saves are not replaced without an explicit
 choice and backup. A previous local
 0.5.0 snapshot named a different revision (`1140bd5b4bea432f74f0292c18408441a8ebfd7d`)
 and hash (`d165707ec5015fe3617b93158505b756acd9b21bb51a17868b233b117f39bb79`);
-it is not the supplied 0.4.0 snapshot or the selected 0.5.0 kit.
+it is not the supplied 0.4.0 snapshot or the selected 0.6.0 kit.
 
 Open **http://127.0.0.1:4173**; the loopback API/SQLite service uses **4179**.
 Setup installs the packaged dependencies and Vite through the receipted
@@ -107,14 +110,14 @@ Setup installs the packaged dependencies and Vite through the receipted
 `npm ci` in `games\sample`; use setup. Changing kit selection requires a
 reviewed, explicit `--upgrade`, not a routine reinstall.
 
-For an existing 0.4.0 installation moving to this branch, first Save and
+For an existing 0.5.0 installation moving to this branch, first Save and
 stop Studio and preserve your data, then run:
 
 ```sh
-npm run setup -- --archive ./engine/artifacts/multiplayer-game-developer-kit-0.5.0-d0f46931f56b.zip --upgrade
+npm run setup -- --archive ./engine/artifacts/multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip --upgrade
 ```
 
-Setup verifies the previous 0.4.0 kit identity before switching its dependency
+Setup verifies the previous 0.5.0 kit identity before switching its dependency
 junction, retains the prior kit and dependencies, and does not restore or
 replace saved campaigns. Unrecognized existing links are refused. Do not use
 bootstrap's `--replace-existing` to perform a kit upgrade.
@@ -137,7 +140,7 @@ Preserve drafts before source edits that Vite may reload, too.
 End an owned preview with Ctrl+C. Port overrides and restart safety are in
 the [setup guide](studio/docs/DEVELOPMENT.md#1-fresh-machine-setup).
 
-**Export status:** the local 0.5.0 implementation exports saved Astraeum
+**Export status:** the local implementation exports saved Astraeum
 campaigns, not executable game code. A prior endpoint test using a disposable
 copy rejected the saved campaign: Level 2 has no authored exit to Level 3.
 Explicit rune destinations, not level-list order, determine progression.
@@ -148,7 +151,7 @@ See the [export handoff](studio/docs/GAME-EXPORT-HANDOFF.md).
 The 0.4.0 committed-checkout evidence in the
 [developer handoff](studio/docs/DEVELOPER-HANDOFF-2026-11-18.md) is historical
 and does not verify this merged worktree. CI's runtime job installs the selected
-0.5.0 artifact and verifies its checksum and kit inventory. Saved designs
+0.6.0 artifact and verifies its checksum and kit inventory. Saved designs
 normally live in ignored SQLite storage;
 the curated onboarding snapshot is a separate, tracked exception.
 **T042 remains open.**

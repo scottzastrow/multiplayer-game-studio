@@ -25,6 +25,7 @@ the earlier 0.4.0 baseline was verified separately in the
 | Astraeum pickups and chest loot | Public game-module input/snapshot and connected-world APIs support the game-owned interaction ledger; no Engine API gap. Original props have no break/drops contract and remain decorative. | Tower `src/catalog.js`, `src/project.js`, `src/game.js`, `src/skin.js`; `studio/extensions/connected-play.js`, `studio/src/main.js`; Inspector in `studio/index.html` | `npm run astraeum:interactions:test`; `npm run studio:apply:test` | Kit 0.3.0; public packages 0.1.0 | game-specific | uncommitted | `dca3ffc4561c14e0e83968afceabf0e85cddc565` |
 | Astraeum Inspector behavior discovery | Exit authoring is supported on canonical stairs; Normal/Treasure is the supported chest property. Per-object HP, stamina, damage, speed, weapons and AI remain fixed without a Tower schema/runtime contract. Generated doors and imported artwork have no interaction authoring. No new Engine API gap identified. | `studio/index.html`, `studio/src/main.js`; Tower `src/design-render.js` shared door bounds; detailed capability policy in `DEVELOPMENT.md` | `npm run studio:apply:test`: registered Inspector events and Play/Stop with disposable SQLite and substituted browser/HTTP I/O, not native visual acceptance | Kit 0.3.0; unchanged | game-specific | uncommitted | `dca3ffc4561c14e0e83968afceabf0e85cddc565` |
 | Astraeum world lighting | Public Canvas and skin view/anchor boundaries exist; no public Engine world-lighting renderer or Tower lighting settings. | `games/astraeum-tower/src/lighting/world-lighting.js`, `src/lighting/tower-lighting.js`, `src/skin.js` | `npm run astraeum:smoke` | Kit 0.2.0; theme SDK 0.1.0; Engine revision `2717a9bc86c2b8db0865a2e37cffa609b0f8a208` | Engine candidate | `9cc5489` | `2717a9bc86c2b8db0865a2e37cffa609b0f8a208` |
+| Astraeum authored ambient brightness | Kit 0.6.0 supports campaign lighting; Studio stores brightness on the level root and passes it to the existing Tower skin and campaign export. | `studio/src/main.js`, Tower `src/project.js`, `src/skin.js`, `src/package-adapter.js` | `npm run studio:apply:test` (disposable editor/API, mounted skin and ZIP; not native-browser or server acceptance) | Kit 0.6.0; Theme SDK 0.3.0 | game-specific | `e944b88`; root-ownership follow-up in Git history | `0a721fbe79d9fce52ef4261314b8b835d17c6d45` |
 | Studio playable boundaries | Public rectangle collisions enforce rasterized polygon/grid cells; connected worlds retain section union, gaps and outer edges. | `studio/playable-boundaries.js`, `studio/extensions/connected-play.js`, both game `src/project.js` adapters | `npm run studio:boundaries:test`; `npm run studio:connected-play:test` | Kit 0.3.0; theme SDK 0.1.0 | Engine candidate | this change | `dca3ffc4561c14e0e83968afceabf0e85cddc565` |
 | Connected-section public world API | Validated `world` option, signed origins, qualified/resolved starts and continuous union geometry now ship publicly; no oversized maps or geometry replacement workaround. | Generic movement preview and Astraeum Tower combat integration in `studio/extensions/connected-play.js` and main-editor Play; legacy single-section paths retained | `npm run studio:connected-play:test`; `npm run studio:apply:test`; `npm run studio:runtime-sections:test`; browser attempt blocked at startup | Kit 0.3.0; public packages 0.1.0 | migrated | this change | `dca3ffc4561c14e0e83968afceabf0e85cddc565` |
 
@@ -35,9 +36,9 @@ reviewed, versioned, migrated, or committed.
 
 ## Complete-game ZIP: Astraeum export available; saved campaign needs an exit
 
-The selected kit is 0.5.0, Engine revision
-`d0f46931f56b90298b3209010581a0ffd7f79561`, archive SHA-256
-`e8ce6ecea7da50db34610ee4c54e7a56480c57a1b2ac505dc5c73afb9370d2d1`.
+The selected kit is 0.6.0, Engine revision
+`0a721fbe79d9fce52ef4261314b8b835d17c6d45`, archive SHA-256
+`c857054424151bffb450ffc292274abe8f25ce162dee87ff0e4a4bbe21835963`.
 Its public package contract includes the registered Astraeum adapter and
 campaign validation. Studio's **Export Game** action is implemented for
 Astraeum Floor only. It exports a saved snapshot, requests a confirmed game
@@ -49,7 +50,7 @@ the manifest revision and its settings references, not the registered adapter,
 module or skin versions. It does not package JavaScript or publish to a server.
 Generic Grid remains unsupported.
 
-The 0.5.0 manifest carries author, source and original filename for each
+The manifest carries author, source and original filename for each
 declared artwork; invalid or conflicting attribution blocks export. Export
 uses the same floor-grid and boundary blockers as connected Play and searches
 active sections for a reserved start. The public validator still requires

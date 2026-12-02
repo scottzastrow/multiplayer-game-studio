@@ -199,7 +199,11 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
   };
   return {
     options, sections, bounds, cameraZoom: root.document.cameraZoom ?? 1,
-    isTower, primaryDocument: { ...primarySection.document, cameraZoom: root.document.cameraZoom ?? 1 },
+    isTower, primaryDocument: {
+      ...primarySection.document,
+      cameraZoom: root.document.cameraZoom ?? 1,
+      ambientBrightness: root.document.ambientBrightness
+    },
     assetCatalog, drawWorld, requireNeutral,
     drawActor(context, artwork, player, tick) {
       if (isTower) {

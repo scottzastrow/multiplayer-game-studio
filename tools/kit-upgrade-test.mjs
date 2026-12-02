@@ -10,8 +10,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const temporary = await mkdtemp(join(tmpdir(), "studio-kit-upgrade-"));
 const npmCli = process.env.npm_execpath;
 assert.ok(npmCli, "Run this test through npm.");
-const oldArchive = "engine/artifacts/multiplayer-game-developer-kit-0.4.0-6cd1d52906da.zip";
-const newArchive = "engine/artifacts/multiplayer-game-developer-kit-0.5.0-d0f46931f56b.zip";
+const oldArchive = "engine/artifacts/multiplayer-game-developer-kit-0.5.0-d0f46931f56b.zip";
+const newArchive = "engine/artifacts/multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip";
 const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 
 function run(cwd, ...args) {
@@ -35,7 +35,7 @@ try {
   const selected = await Promise.all(selectedFiles.map(file => readFile(join(directory, file))));
   success(run(directory, "run", "setup", "--", "--archive", oldArchive, "--upgrade"));
   const oldLink = await readlink(join(directory, "games", "sample", "node_modules"));
-  assert.match(oldLink, /dependencies-0\.4\.0-6cd1d52906da/i);
+  assert.match(oldLink, /dependencies-0\.5\.0-d0f46931f56b/i);
   for (let index = 0; index < selectedFiles.length; index++) {
     await writeFile(join(directory, selectedFiles[index]), selected[index]);
   }
@@ -56,12 +56,12 @@ try {
   assert.equal(await readlink(join(directory, "games", "sample", "node_modules")), oldLink);
   success(run(directory, "run", "setup", "--", "--archive", newArchive, "--upgrade"));
   assert.match(await readlink(join(directory, "games", "sample", "node_modules")),
-    /dependencies-0\.5\.0-d0f46931f56b/i);
+    /dependencies-0\.6\.0-0a721fbe79d9/i);
   assert.deepEqual(await readFile(database), saved, "setup must not write the saved database");
   const after = new DatabaseSync(database, { readOnly: true });
   assert.deepEqual(after.prepare("SELECT * FROM maps ORDER BY project_id, map_id").all(), maps);
   after.close();
-  assert.ok((await lstat(join(directory, "engine", "kits", "dependencies-0.4.0-6cd1d52906da")))
+  assert.ok((await lstat(join(directory, "engine", "kits", "dependencies-0.5.0-d0f46931f56b")))
     .isDirectory(), "prior dependencies are retained");
 
   const modules = join(directory, "games", "sample", "node_modules");

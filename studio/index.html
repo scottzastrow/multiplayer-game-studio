@@ -33,7 +33,7 @@
           <button id="open-game" class="button secondary" type="button" disabled>Open Game</button>
           <span id="save-state" data-testid="save-state" class="save-state">Loading…</span>
           <div id="save-error" role="alert" hidden></div>
-          <button id="save" class="button secondary" disabled>Save</button>
+          <button id="save" class="button secondary" disabled>Save Level</button>
           <button id="export-game" class="button secondary" type="button" disabled title="Export the saved Astraeum campaign as a ZIP.">Export Game</button>
           <button id="play" class="button primary" disabled>▶ Play</button>
           <button id="player-settings" class="button secondary" type="button" aria-haspopup="dialog">
@@ -52,7 +52,10 @@
           <p id="player-control-bindings" data-testid="player-control-bindings"></p>
           <label for="camera-zoom">Gameplay camera zoom <output id="camera-zoom-value">1.0×</output></label>
           <input id="camera-zoom" data-testid="camera-zoom" type="range" min="0.5" max="2" step="0.1" value="1">
-          <p>Saved with this level. Larger values zoom in; smaller values show more of the world.</p>
+          <label id="level-ambient-control" for="level-ambient">Level ambient brightness
+            <input id="level-ambient" type="number" min="0" max="100" step="1" value="20">%
+          </label>
+          <p>Camera zoom and ambient brightness are saved with this level. Larger zoom values show less of the world.</p>
           <p id="player-controller-status" data-testid="player-controller-status" role="status"></p>
           <p id="player-settings-note"></p>
           <div class="dialog-actions">
@@ -65,9 +68,9 @@
           <div id="open-list" class="open-list" role="radiogroup" aria-label="Saved games"></div>
           <p id="open-message" role="status" aria-live="polite"></p>
           <div id="open-confirm" hidden>
-            <p>There are unsaved changes in the current map. Save them before switching, discard them, or cancel.</p>
+            <p>There are unsaved changes in the current map. Save the current level before switching, discard your edits, or cancel.</p>
             <div class="dialog-actions">
-              <button id="switch-save" class="button primary" type="button">Save and Open</button>
+              <button id="switch-save" class="button primary" type="button">Save Level and Open</button>
               <button id="switch-discard" class="button danger" type="button">Discard and Open</button>
               <button id="switch-cancel" class="button secondary" type="button">Cancel switch</button>
             </div>
@@ -381,7 +384,7 @@
           <label id="level-replacement-field" hidden>Replacement starting level
             <select id="level-replacement" required></select>
           </label>
-          <p id="level-unsaved" hidden>Unsaved edits: Save and continue, or discard only after the operation succeeds. Duplicate copies the saved design.</p>
+          <p id="level-unsaved" hidden>Unsaved edits: Save Level and Continue, or discard only after the operation succeeds. Duplicate copies the saved design.</p>
           <p id="level-error" role="alert"></p>
           <div class="dialog-actions">
             <button id="level-submit" class="button primary" type="submit">Continue</button>

@@ -17,9 +17,9 @@
     "engineRevision": "6cd1d52906da084a8c3bc92ca006cf1e6288b326"
   },
   "verifiedRestoreKit": {
-    "kitVersion": "0.5.0",
-    "archiveSha256": "e8ce6ecea7da50db34610ee4c54e7a56480c57a1b2ac505dc5c73afb9370d2d1",
-    "engineRevision": "d0f46931f56b90298b3209010581a0ffd7f79561"
+    "kitVersion": "0.6.0",
+    "archiveSha256": "c857054424151bffb450ffc292274abe8f25ce162dee87ff0e4a4bbe21835963",
+    "engineRevision": "0a721fbe79d9fce52ef4261314b8b835d17c6d45"
   },
   "database": {
     "file": "studio.sqlite",
