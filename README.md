@@ -22,9 +22,8 @@ Use Git, **Node.js 24.x**, **npm 11.x**, and a modern browser. On Windows,
 open PowerShell. On macOS, open Terminal and ensure `unzip` is available.
 An IDE is optional. Run setup from the repository root.
 
-For a fresh checkout, run these commands on either platform. Until this
-feature branch is merged, select it separately to use the 0.6.0 instructions
-below; `main` may still select the historical 0.4.0 baseline.
+For a fresh checkout, run these commands on either platform. The current
+`main` pins Developer Kit 0.6.0. Use the matching bootstrap command below.
 
 ```sh
 git clone --branch main https://github.com/scottzastrow/multiplayer-game-studio.git
@@ -35,7 +34,7 @@ npm --version
 
 ### Historical 0.4.0 starter baseline
 
-The shared `main` baseline supplies its Engine kit as a repository artifact:
+The historical 0.4.0 baseline supplied its Engine kit as a repository artifact:
 [kit 0.4.0 ZIP](engine/artifacts/multiplayer-game-developer-kit-0.4.0-6cd1d52906da.zip)
 and [SHA-256 sidecar](engine/artifacts/multiplayer-game-developer-kit-0.4.0-6cd1d52906da.zip.sha256).
 On a checkout of `main` whose lock selects 0.4.0, bootstrap verifies the ZIP
@@ -81,7 +80,7 @@ or machine-local dependencies. No separate Release download is required.
 
 ### Selected 0.6.0 export kit
 
-This branch's lock and sample dependencies select kit **0.6.0**, Theme SDK
+The lock and sample dependencies select kit **0.6.0**, Theme SDK
 **0.3.0**, Engine revision `0a721fbe79d9fce52ef4261314b8b835d17c6d45`,
 archive SHA-256
 `c857054424151bffb450ffc292274abe8f25ce162dee87ff0e4a4bbe21835963`.
@@ -110,7 +109,7 @@ Setup installs the packaged dependencies and Vite through the receipted
 `npm ci` in `games\sample`; use setup. Changing kit selection requires a
 reviewed, explicit `--upgrade`, not a routine reinstall.
 
-For an existing 0.5.0 installation moving to this branch, first Save and
+For an existing 0.5.0 installation moving to 0.6.0, first Save and
 stop Studio and preserve your data, then run:
 
 ```sh
