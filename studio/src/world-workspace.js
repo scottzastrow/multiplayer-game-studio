@@ -22,7 +22,7 @@ export function configureWorldWorkspace(getEditor) {
   let redo = [];
   let tool = "select";
   const scenes = new Map();
-  const url = (projectId, id = "") => `/api/projects/${encodeURIComponent(projectId)}/worlds${id ? `/${encodeURIComponent(id)}` : ""}`;
+  const url = (projectId, id = "") => `${import.meta.env.BASE_URL}api/projects/${encodeURIComponent(projectId)}/worlds${id ? `/${encodeURIComponent(id)}` : ""}`;
   const documents = () => world.sections.map(section => section.document);
   const dirty = () => world && JSON.stringify(documents()) !== baseline;
   const status = (message, error = false) => {

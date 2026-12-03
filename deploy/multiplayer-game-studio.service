@@ -1,0 +1,15 @@
+[Unit]
+Description=Multiplayer Game Studio reviewer demo
+After=network.target
+
+[Service]
+Type=simple
+User=multiplayer-game-studio
+WorkingDirectory=/opt/multiplayer-game-studio/current
+Environment=STUDIO_API_PORT=4179
+ExecStart=/opt/multiplayer-game-node/bin/node studio/server.mjs
+Restart=on-failure
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
