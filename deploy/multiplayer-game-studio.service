@@ -6,7 +6,11 @@ After=network.target
 Type=simple
 User=multiplayer-game-studio
 WorkingDirectory=/opt/multiplayer-game-studio/current
+StateDirectory=multiplayer-game-studio
+StateDirectoryMode=0700
+Environment=STUDIO_WORKSPACES_PATH=/var/lib/multiplayer-game-studio
 Environment=STUDIO_API_PORT=4179
+Environment=STUDIO_PUBLIC_ORIGIN=https://multiplayer-game.vergotek.com
 ExecStart=/opt/multiplayer-game-node/bin/node studio/server.mjs
 Restart=on-failure
 NoNewPrivileges=true

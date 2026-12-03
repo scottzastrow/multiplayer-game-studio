@@ -1,10 +1,12 @@
 # Studio peer-review deployment
 
-The Engine and Studio share the Engine session cookie. Nginx checks each Studio
-request against Engine's authenticated `GET /api/v1/me`. An unauthenticated page
-request returns to Engine. After signing in there, open `/studio/` again. The
-Studio API serves reads to signed-in reviewers. It rejects browser writes so
-peers can play the same saved demo.
+Engine validates the session cookie at `GET /api/v1/me`. Nginx uses it to
+guard the Studio page, and Studio validates it independently for every API
+request. Sign into Engine and open `/studio/` in the same browser.
+
+The first visit creates a private copy of the curated Astraeum starter for
+that Engine account. Studio uses the verified account ID to choose its
+database and uploaded artwork. Publishing to Engine is a separate action.
 
 ## Stage on Lightsail
 
@@ -19,21 +21,21 @@ test -s studio/dist/index.html
 ```
 
 Stage this checkout under `/opt/multiplayer-game-studio/releases/<revision>` and
-point `/opt/multiplayer-game-studio/current` at it. Use the bootstrapped demo data,
-or seed it with a prepared review copy. Keep the build and application files
-root-owned and grant the dedicated `multiplayer-game-studio` system user write
-access to `studio/data` only. SQLite needs directory write access for its journal.
-If copying an already bootstrapped checkout, preserve symlinks and verify they
-resolve in the release directory.
+point `/opt/multiplayer-game-studio/current` at it. Keep the release root-owned
+and readable by the dedicated `multiplayer-game-studio` system user. The
+systemd unit creates and owns `/var/lib/multiplayer-game-studio` for private
+workspaces, so rolling the release forward does not reset them. Include that
+directory in backups. If copying an already bootstrapped checkout, preserve
+symlinks and verify they resolve in the release directory.
 
 Install `deploy/multiplayer-game-studio.service` into `/etc/systemd/system/`,
 then run `sudo systemctl daemon-reload` and
 `sudo systemctl enable --now multiplayer-game-studio.service`.
 
-Confirm the local Studio API responds before adding the Nginx include.
+Confirm the local Studio API responds with 401 before adding the Nginx include.
 
 ```sh
-curl -fsS http://127.0.0.1:4179/api/projects
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4179/api/projects
 ```
 
 Install `deploy/studio.nginx.conf` as
@@ -47,9 +49,10 @@ Engine HTTPS server block, then run `sudo nginx -t && sudo systemctl reload ngin
   A direct request to `/studio/api/projects` should return 401.
 - Sign into Engine and reopen `/studio/` in the same browser. Open Astraeum Tower
   and press **Play**. Check that the map and artwork load.
-- With an authenticated session, check that a POST to `/studio/api/projects`
-  returns 403 and the saved demo is intact. Sign out of Engine and confirm the
-  Studio API returns 401 again.
+- With two accounts in separate browser profiles, save and reopen a game and
+  imported asset in each workspace. Confirm direct requests for the other
+  account’s project and artwork fail. Sign out in one profile and confirm
+  its API requests return 401 while the other account can keep working.
 - Check Engine readiness and open its lobby after the Nginx reload.
 
 To withdraw the demo, remove the Studio include from the Engine HTTPS server

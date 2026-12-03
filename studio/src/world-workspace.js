@@ -1,3 +1,4 @@
+import { studioFetch } from "./studio-fetch.js";
 import { sectionOrigin, worldToSection } from "../world-coordinates.js";
 import { extendTerrainStroke, isTerrainBrushAsset, planTerrainStroke, terrainRectangle,
   terrainRectangleCells, TERRAIN_CELL_SIZE } from "../world-terrain.js";
@@ -30,7 +31,7 @@ export function configureWorldWorkspace(getEditor) {
     $("#world-status").classList.toggle("error", error);
   };
   async function request(address, method = "GET", body) {
-    const response = await fetch(address, { method, ...(body ? {
+    const response = await studioFetch(address, { method, ...(body ? {
       headers: { "content-type": "application/json" }, body: JSON.stringify(body)
     } : {}) });
     const result = await response.json();
