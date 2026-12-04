@@ -10,13 +10,13 @@
   --accent: #55a7e8;
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 760px; min-height: 560px; height: 100dvh; overflow: hidden; }
+body { margin: 0; min-height: 560px; height: 100dvh; overflow: hidden; }
 button, input, select { font: inherit; }
 button { color: inherit; cursor: pointer; }
 button:disabled { opacity: .48; cursor: default; }
-#studio { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr) 140px; height: 100%; }
+#studio { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(52px, auto) minmax(0, 1fr) 140px; height: 100%; }
 .toolbar, .asset-dock { min-width: 0; }
-.toolbar { z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; background: #292d34; border-bottom: 1px solid #131519; box-shadow: 0 2px 6px #0005; }
+.toolbar { z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; padding: 6px 12px; background: #292d34; border-bottom: 1px solid #131519; box-shadow: 0 2px 6px #0005; }
 .brand, .tool-group, .file-actions { display: flex; align-items: center; gap: 8px; }
 .brand { min-width: 205px; }
 .brand strong { font-size: 14px; }
@@ -24,6 +24,7 @@ button:disabled { opacity: .48; cursor: default; }
 .project-name { padding-left: 9px; color: #b7bfca; border-left: 1px solid #494e58; white-space: nowrap; }
 .project-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .tool-group { padding: 0 8px; }
+.tool-group, .file-actions { min-width: 0; max-width: 100%; flex-wrap: wrap; }
 .tool-picker { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 #editor-tool, #section-select, #boundary-mode { padding: 5px; color: inherit; background: #21242a; border: 1px solid #59616e; border-radius: 4px; }
 .tool-settings { position: absolute; top: 10px; right: 10px; max-width: min(390px, 60%); max-height: calc(100% - 60px); overflow-y: auto; padding: 8px 10px; border: 1px solid #59616e; border-radius: 5px; background: #22252bf2; }
@@ -305,7 +306,7 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .play-host .local-preview-controls { position: absolute; z-index: 4; right: 8px; bottom: 8px; left: 8px; max-height: 38%; overflow: auto; padding: 6px; border: 1px solid #625477; border-radius: 6px; background: #17121fdc; }
 body.is-playing .hierarchy, body.is-playing .inspector, body.is-playing .asset-dock,
 body.is-playing .tool-group, body.is-playing #save, body.is-playing #play { display: none; }
-body.is-playing #studio { grid-template-rows: 46px minmax(0, 1fr) 0; }
+body.is-playing #studio { grid-template-rows: minmax(46px, auto) minmax(0, 1fr) 0; }
 body.is-playing .workspace { grid-template-columns: minmax(0, 1fr); }
 body.is-playing .toolbar { justify-content: flex-start; }
 [hidden] { display: none !important; }
@@ -317,12 +318,25 @@ body.is-playing .toolbar { justify-content: flex-start; }
   .tool-group, .file-actions { gap: 5px; }
 }
 @media (max-width: 1350px) {
-  .brand strong, .project-name { display: none; }
+  .toolbar { justify-content: flex-start; }
+  .file-actions { flex-basis: 100%; }
+  body.is-playing .file-actions { flex-basis: auto; }
 }
 @media (max-width: 1000px) {
   .workspace { grid-template-columns: 180px minmax(280px, 1fr) 200px; }
-  .toolbar { gap: 4px; padding: 0 7px; }
+  .toolbar { gap: 4px; padding: 6px 7px; }
   .tool-group { gap: 4px; padding: 0; }
   .brand { min-width: auto; }
+}
+@media (max-width: 720px) {
+  body:not(.is-playing) { height: auto; min-height: 100dvh; overflow: auto; }
+  body:not(.is-playing) #studio { height: auto; grid-template-rows: auto auto auto; }
+  .brand { max-width: 100%; }
+  .brand-mark { flex-shrink: 0; }
+  .tool-group { flex-basis: 100%; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  body:not(.is-playing) .viewport { grid-row: 1; min-height: 340px; }
+  .hierarchy, .inspector { max-height: 45dvh; }
+  .palette-heading { height: auto; flex-wrap: wrap; margin-bottom: 6px; }
 }
 #section-status.error { color: #ff6670; }
