@@ -296,7 +296,8 @@ function updatePlayerSettings() {
   $("#player-control-bindings").textContent = selected.bindings;
   const cameraZoom = $("#camera-zoom");
   if (cameraZoom && document.activeElement !== cameraZoom) {
-    cameraZoom.value = String(state.document?.cameraZoom ?? towerProject.DEFAULT_CAMERA_ZOOM);
+    const levelDocument = rootSection()?.document ?? state.document;
+    cameraZoom.value = String(levelDocument?.cameraZoom ?? towerProject.DEFAULT_CAMERA_ZOOM);
   }
   $("#camera-zoom-value").textContent = `${Number(cameraZoom?.value ?? towerProject.DEFAULT_CAMERA_ZOOM).toFixed(1)}×`;
   if (cameraZoom) cameraZoom.disabled = !state.document || isPlaying() || state.saving || state.switching ||
@@ -3582,8 +3583,16 @@ function configureEvents() {
   $("#camera-zoom").addEventListener("change", event => {
     if (!state.document || isPlaying() || state.fillPreview || state.boundaryDraft || state.pointerMode) return;
     const cameraZoom = Number(event.target.value);
-    if (cameraZoom === state.document.cameraZoom) return;
-    commitDocument(validateFloorDocument({ ...state.document, cameraZoom }));
+    const root = rootSection();
+    const levelDocument = root?.document ?? state.document;
+    if (cameraZoom === levelDocument.cameraZoom) return;
+    const next = validateFloorDocument({ ...levelDocument, cameraZoom });
+    if (root && root.sectionId !== state.activeSectionId) {
+      commitToolPreview([{ sectionId: root.sectionId, document: next }],
+        allSections().map(({ sectionId, document }) => ({ sectionId, document })));
+    } else {
+      commitDocument(next);
+    }
     setStatus(`Gameplay camera zoom set to ${cameraZoom.toFixed(1)}×. Save the level to keep this setting.`);
   });
   $("#open-game").addEventListener("click", showOpenDialog);
