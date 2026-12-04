@@ -16,6 +16,7 @@
     "astraeum:combat:test": "node games/astraeum-tower/scripts/combat-test.mjs",
     "astraeum:progression:test": "node studio/scripts/astraeum-progression-test.mjs",
     "astraeum:interactions:test": "node studio/scripts/astraeum-interactions-test.mjs",
+    "studio:build": "node games/sample/node_modules/vite/bin/vite.js build --config studio/vite.config.js",
     "studio:dev": "node studio/start.mjs",
     "studio:smoke": "node studio/scripts/browser-smoke.mjs",
     "studio:persistence:test": "node studio/scripts/persistence-test.mjs",

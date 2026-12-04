@@ -9,8 +9,9 @@ const kitDependencies = resolve(process.env.STUDIO_KIT_DEPENDENCIES ??
   resolve(repositoryRoot, receipt.dependencyDirectory, "node_modules"));
 const apiPort = Number(process.env.STUDIO_API_PORT ?? 4179);
 
-export default {
+export default ({ command }) => ({
   root: studioRoot,
+  base: command === "build" ? "/studio/" : "/",
   server: {
     host: "127.0.0.1",
     port: Number(process.env.STUDIO_WEB_PORT ?? 4173),
@@ -32,4 +33,4 @@ export default {
       }
     ]
   }
-};
+});

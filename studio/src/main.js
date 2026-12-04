@@ -1,3 +1,4 @@
+import { studioFetch } from "./studio-fetch.js";
 import { createLocalGame, mountLocalPreview } from "@multiplayer-game/local-preview";
 import { ARTWORK_CREDIT } from "../../games/astraeum-tower/src/catalog.js";
 import * as towerProject from "../../games/astraeum-tower/src/project.js";
@@ -64,8 +65,8 @@ import "./styles.css";
 
 const CELL = MAP_CELL_SIZE;
 const MIN_MAP_DIMENSION = RUNTIME_MAP_CELL_SIZE * 2;
-const mapUrl = ({ projectId, mapId }) => `/api/projects/${encodeURIComponent(projectId)}/maps/${encodeURIComponent(mapId)}`;
-const projectAssetsUrl = projectId => `/api/projects/${encodeURIComponent(projectId)}/assets`;
+const mapUrl = ({ projectId, mapId }) => `${import.meta.env.BASE_URL}api/projects/${encodeURIComponent(projectId)}/maps/${encodeURIComponent(mapId)}`;
+const projectAssetsUrl = projectId => `${import.meta.env.BASE_URL}api/projects/${encodeURIComponent(projectId)}/assets`;
 const LAYER_PREFS_KEY = "web-studio.astraeum.layers.v1";
 const layerPrefsKey = model => model === generic.MODEL ? "web-studio.generic-grid-v1.layers.v1" : LAYER_PREFS_KEY;
 const PALETTE_VIEW_KEY = "web-studio.palette-view.v1";
@@ -102,6 +103,7 @@ const SECTION_DIRECTIONS = Object.freeze({
   south: { x: 0, y: 1 }, west: { x: -1, y: 0 }
 });
 const $ = selector => document.querySelector(selector);
+$("#game-engine-link").hidden = import.meta.env.BASE_URL === "/";
 const studio = $("#studio");
 const canvas = $("#map-canvas");
 const context = canvas.getContext("2d", { alpha: false });
@@ -370,7 +372,7 @@ function saveLayerPrefs() {
 }
 
 async function loadProjectAssets(projectId, model) {
-  const response = await fetch(projectAssetsUrl(projectId));
+  const response = await studioFetch(projectAssetsUrl(projectId));
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error ?? `Asset catalog failed (${response.status}).`);
   const baseCatalog = model === generic.MODEL ? generic.ASSET_CATALOG : towerProject.ASSET_CATALOG;
@@ -381,7 +383,7 @@ async function loadProjectAssets(projectId, model) {
       throw new Error("The imported asset catalog contains an invalid project identity.");
     }
     catalog[record.assetId] = importedAssetDefinition(record, model);
-    const imageResponse = await fetch(`${projectAssetsUrl(projectId)}/${record.assetId}`);
+    const imageResponse = await studioFetch(`${projectAssetsUrl(projectId)}/${record.assetId}`);
     if (!imageResponse.ok) throw new Error(`Could not load imported image ${record.name}.`);
     const image = new Image();
     const imageUrl = URL.createObjectURL(await imageResponse.blob());
@@ -1020,7 +1022,7 @@ function updateBehaviorInspector(object) {
 
 async function loadExitLevel(levelId) {
   const projectId = state.identity.projectId;
-  const response = await fetch(levelsUrl(projectId));
+  const response = await studioFetch(levelsUrl(projectId));
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error ?? "Could not check destination levels. Retry the exit.");
   const level = payload.levels?.find(level => level.mapId === levelId && !level.deletedAt);
@@ -1032,7 +1034,7 @@ async function loadExitLevel(levelId) {
     return state.play.sourceLevel ??
       { mapId: levelId, sections: state.sections, rootDocument: rootSection()?.document };
   }
-  const sectionResponse = await fetch(`${levelsUrl(projectId)}/${encodeURIComponent(levelId)}/sections`);
+  const sectionResponse = await studioFetch(`${levelsUrl(projectId)}/${encodeURIComponent(levelId)}/sections`);
   const data = await sectionResponse.json();
   if (!sectionResponse.ok) throw new Error(data.error ?? "Could not load the destination's complete section set. Retry or select another level.");
   if (data.projectId !== projectId || data.levelMapId !== levelId || data.model !== ASTRAEUM_MODEL ||
@@ -2854,7 +2856,7 @@ async function save() {
       ? { projectId: identity.projectId, model: state.model, document: sections[0].document }
       : state.pendingSectionSave ?? { operationId: `save-${crypto.randomUUID()}`, revision: state.sectionRevision, sections, archivedSections };
     if (!initialSave) state.pendingSectionSave = request;
-    const response = await fetch(address, {
+    const response = await studioFetch(address, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(request)
@@ -2970,7 +2972,7 @@ async function downloadSavedGamePackage() {
   refreshExportActions();
   $("#export-message").textContent = "Building and validating the saved Astraeum campaign ZIP…";
   try {
-    const response = await fetch(`/api/projects/${encodeURIComponent(state.identity.projectId)}/export-game`, {
+    const response = await studioFetch(`${import.meta.env.BASE_URL}api/projects/${encodeURIComponent(state.identity.projectId)}/export-game`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -3719,7 +3721,7 @@ async function showOpenDialog() {
   openMessage("Loading saved games…");
   $("#open-dialog").showModal();
   try {
-    const response = await fetch("/api/projects");
+    const response = await studioFetch(`${import.meta.env.BASE_URL}api/projects`);
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error ?? `Listing failed (${response.status}).`);
     if (!$("#open-dialog").open || requestId !== state.openRequest) return;
@@ -3786,11 +3788,11 @@ function requestSwitch(saveFirst = false) {
   }
 }
 
-const levelsUrl = projectId => `/api/projects/${encodeURIComponent(projectId)}/levels`;
+const levelsUrl = projectId => `${import.meta.env.BASE_URL}api/projects/${encodeURIComponent(projectId)}/levels`;
 
 async function refreshLevels() {
   const projectId = state.identity.projectId;
-  const response = await fetch(levelsUrl(projectId));
+  const response = await studioFetch(levelsUrl(projectId));
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error ?? "Could not load levels.");
   if (state.identity.projectId !== projectId) return;
@@ -3900,7 +3902,7 @@ async function runLevelAction(action, values = {}, saveFirst = false) {
     if ((!state.persisted || (saveFirst && dirty())) && !(await save())) {
       throw new Error("Could not save the current design; it remains open.");
     }
-    const response = await fetch(levelsUrl(state.identity.projectId), {
+    const response = await studioFetch(levelsUrl(state.identity.projectId), {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ action, mapId: state.identity.mapId, ...values })
     });
@@ -3981,7 +3983,7 @@ async function createNewGame(saveFirst = false) {
     $("#new-fields").disabled = true;
     refreshChrome({ structure: false });
     if (saveFirst && !(await save())) throw new Error("Could not save the current map; it remains open.");
-    const response = await fetch("/api/projects", {
+    const response = await studioFetch(`${import.meta.env.BASE_URL}api/projects`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(values)
     });
     const payload = await response.json();
@@ -4039,7 +4041,7 @@ async function previewAssetUpload(file) {
   showAssetImportMessage("Validating and previewing image metadata…");
   try {
     const data = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
-    const response = await fetch(`${projectAssetsUrl(state.identity.projectId)}/preview`, {
+    const response = await studioFetch(`${projectAssetsUrl(state.identity.projectId)}/preview`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ filename: file.name, data })
     });
@@ -4097,7 +4099,7 @@ function configureAssetImport() {
     $("#asset-import-file").disabled = true;
     showAssetImportMessage("Importing validated images…");
     try {
-      const response = await fetch(projectAssetsUrl(state.identity.projectId), {
+      const response = await studioFetch(projectAssetsUrl(state.identity.projectId), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -4127,7 +4129,7 @@ function configureAssetImport() {
 }
 
 async function fetchDesign(identity, allowTemplate = false) {
-  const response = await fetch(mapUrl(identity));
+  const response = await studioFetch(mapUrl(identity));
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error ?? `Local map service responded ${response.status}.`);
   if (payload.projectId !== identity.projectId || payload.mapId !== identity.mapId ||
@@ -4141,7 +4143,7 @@ async function fetchDesign(identity, allowTemplate = false) {
   const document = model.validateFloorDocument(payload.document ?? createFloorDocument(), assets.catalog);
   let sectionData;
   if (payload.document) {
-    const response = await fetch(`/api/projects/${encodeURIComponent(identity.projectId)}/levels/${encodeURIComponent(identity.mapId)}/sections`);
+    const response = await studioFetch(`${import.meta.env.BASE_URL}api/projects/${encodeURIComponent(identity.projectId)}/levels/${encodeURIComponent(identity.mapId)}/sections`);
     const result = await response.json();
     if (response.ok) {
       if (result.projectId !== identity.projectId || result.levelMapId !== identity.mapId ||
@@ -4527,7 +4529,7 @@ async function switchToSelected(saveFirst = false) {
     refreshChrome({ structure: false });
     if (saveFirst && !(await save())) throw new Error("Could not save the current map; it remains open.");
     if (canAdopt) {
-      const response = await fetch(`${mapUrl(identity)}/model/${ASTRAEUM_MODEL}`, { method: "POST" });
+      const response = await studioFetch(`${mapUrl(identity)}/model/${ASTRAEUM_MODEL}`, { method: "POST" });
       const result = await response.json();
       if (!response.ok || result.projectId !== identity.projectId || result.mapId !== identity.mapId ||
           result.model !== ASTRAEUM_MODEL) {
