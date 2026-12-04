@@ -3096,6 +3096,17 @@ function teardownPlay() {
   }
 }
 
+function completePlay(snapshot) {
+  const score = state.play.slimesDefeated + snapshot.slimesDefeated;
+  teardownPlay();
+  refreshChrome();
+  $("#play-results-score").textContent = `Slimes defeated: ${score}`;
+  $("#play-results-credits").textContent = state.projectAuthor ? `Created by ${state.projectAuthor}` : "";
+  setStatus("Campaign complete.");
+  canvas.focus();
+  $("#play-results").showModal();
+}
+
 async function transitionExit(request) {
   const play = state.play, run = play.run, source = play.game;
   if (play.phase !== "playing" || !run || request.sequence === play.exitSequence) return;
@@ -3123,6 +3134,7 @@ async function transitionExit(request) {
       return;
     }
     // Validate the entire destination and exact arrival before retiring the source.
+    play.slimesDefeated += source.snapshot.slimesDefeated;
     play.mount.dispose();
     source.dispose();
     playHost.replaceChildren();
@@ -3192,6 +3204,7 @@ async function play() {
   try {
     play.phase = "starting";
     play.run = {};
+    play.slimesDefeated = 0;
     play.interactionState = interactionState;
     play.exitSequence = 0;
     play.sourceLevel = structuredClone({
@@ -3247,8 +3260,10 @@ async function play() {
       if (play.phase !== "playing") return;
       try {
         play.game.step();
-        const request = play.game.snapshot.exitRequest;
-        if (request) void transitionExit(request);
+        const snapshot = play.game.snapshot;
+        if (snapshot.exitRequest) void transitionExit(snapshot.exitRequest);
+        else if (state.model === ASTRAEUM_MODEL && snapshot.player?.hp > 0 &&
+            snapshot.exitUnlocked && snapshot.exitCount === 0) completePlay(snapshot);
       } catch (error) {
         teardownPlay();
         refreshChrome();
@@ -4253,6 +4268,7 @@ function updateDesignChrome(payload) {
     $("#migration-text").textContent = migration.text;
     $("#migration-notice").classList.toggle("error", migration.error);
   }
+  state.projectAuthor = payload.project?.author;
   $("#project-name").textContent = payload.project
     ? payload.project.name === design.name ? payload.project.name : `${payload.project.name} · ${design.name}`
     : identity.projectId === ASTRAEUM_PROJECT_ID && identity.mapId === ASTRAEUM_FLOOR_1_MAP_ID && design.name === "Damp Corridors"
