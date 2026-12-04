@@ -263,7 +263,6 @@
               </div>
             </div>
             <div class="viewport-hint">Click selects · Shift-click toggles · Empty drag marquee · Drag palette assets to place · Ctrl+A visible/unlocked · Middle/Space-drag pans · Arrows nudge 5 px</div>
-            <p id="play-limitation" class="play-limitation" role="note" hidden>Connected Play loads every active section. Astraeum stairs exits unlock after all authored slimes are defeated; nearby runes enter automatically. Configure destinations in the exit Inspector. Nearby chests open automatically once. Doors are decorative. Generic Grid uses movement, camera and collision only.</p>
           </div>
           <div id="play-host" class="play-host" hidden></div>
           <div id="play-loading" class="play-overlay" role="status" data-testid="play-loading" hidden><div class="spinner" aria-hidden="true"></div><span>Starting Play…</span></div>
@@ -276,6 +275,10 @@
         </section>
         <aside class="panel inspector">
           <div class="panel-title">Inspector</div>
+          <details id="play-limitation" class="map-settings" hidden>
+            <summary>Connected Play help</summary>
+            <p>Connected Play loads every active section. Astraeum stairs exits unlock after all authored slimes are defeated; nearby runes enter automatically. Configure destinations in the exit Inspector. Nearby chests open automatically once. Doors are decorative. Generic Grid uses movement, camera and collision only.</p>
+          </details>
           <div id="empty-inspector" class="empty-note">Use Select, then click an object on the map or in the hierarchy. Stairs runes have exit settings; generated doors are decorative.</div>
           <section id="decoration-inspector" class="map-settings" hidden>
             <strong>Generated decorative door</strong>
