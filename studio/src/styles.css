@@ -301,7 +301,7 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .play-host .local-preview-world { position: absolute; inset: 0; min-width: 0; min-height: 0; overflow: hidden; }
 .play-host .local-preview-world canvas { display: block; image-rendering: pixelated; }
 .play-host .local-preview-hud { position: absolute; z-index: 3; top: 8px; left: 8px; color: #f0e9fb; pointer-events: none; }
-.play-host .local-preview-controls { position: absolute; z-index: 4; right: 8px; bottom: 8px; left: 8px; max-height: 38%; overflow: auto; padding: 6px; border: 1px solid #625477; border-radius: 6px; background: #17121fdc; }
+body.is-playing .play-host .local-preview-controls { display: none; }
 body.is-playing .hierarchy, body.is-playing .inspector, body.is-playing .asset-dock,
 body.is-playing .tool-group, body.is-playing #save, body.is-playing #play { display: none; }
 body.is-playing #studio { grid-template-rows: 46px minmax(0, 1fr) 0; }
