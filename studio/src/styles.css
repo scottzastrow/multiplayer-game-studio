@@ -50,7 +50,6 @@ button:disabled { opacity: .48; cursor: default; }
 #boundary-options { display: grid; gap: 6px; margin-top: 6px; }
 #boundary-status { color: #b7bfca; font-size: 11px; }
 .boundary-tool { cursor: crosshair; }
-.play-limitation { position: absolute; right: 10px; bottom: 60px; max-width: min(390px, 80%); padding: 8px; border: 1px solid #7a6233; background: #22252bf2; color: #f2c46c; pointer-events: none; }
 #section-select { min-width: 0; width: 100%; }
 #section-placement { margin: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 5px; }
 #section-placement p { margin: 0 0 6px; color: var(--muted); font-size: 11px; }
