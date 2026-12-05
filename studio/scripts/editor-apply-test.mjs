@@ -34,7 +34,8 @@ const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
 const main = (await readFile(new URL("../src/main.js", import.meta.url), "utf8"))
   .replace(/^import\s[\s\S]*?;\r?$/gm, "")
-  .replaceAll("import.meta.env", "({ DEV: false })")
+  .replaceAll("studioFetch(", "fetch(")
+  .replaceAll("import.meta.env", '({ DEV: false, BASE_URL: "/" })')
   .replaceAll("import.meta.url", JSON.stringify(new URL("../src/main.js", import.meta.url).href))
   .split("\nopenFloor().catch(")[0];
 assert.match(html, /id="export-game"/, "Studio offers the Astraeum export action");
