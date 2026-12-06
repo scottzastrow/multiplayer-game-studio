@@ -10,7 +10,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import * as generic from "../../games/generic-grid-v1/src/project.js";
 import { isTerrainBrushAsset } from "../world-terrain.js";
-import { createFloorDocument } from "../../games/astraeum-tower/src/project.js";
+import { createBlankDocument, createFloorDocument } from "../../games/astraeum-tower/src/project.js";
+import { ASSET_CATALOG } from "../../games/astraeum-tower/src/catalog.js";
+import { createAstraeumCampaign } from "../../games/astraeum-tower/src/package-adapter.js";
 import { ASTRAEUM_PROJECT_ID, ASTRAEUM_FLOOR_1_MAP_ID, ASTRAEUM_MODEL } from "../project-identity.js";
 import { connectedFixture } from "./connected-play-fixtures.mjs";
 
@@ -37,6 +39,7 @@ const paintOnly = process.argv.includes("--paint-only");
 const levelsOnly = process.argv.includes("--levels-only");
 const sectionAddOnly = process.argv.includes("--section-add-only");
 const connectedPlayOnly = process.argv.includes("--connected-play-only");
+const capacityOnly = process.argv.includes("--build-capacity-only");
 if (connectedPlayOnly) {
   diagnostics.unverified = ["connected authored-start loading", "bidirectional seam movement",
     "continuous floor and camera", "collision on both sides and exterior", "connected Play/Stop view and selection"];
@@ -399,7 +402,9 @@ try {
     STUDIO_GAMES_PATH: relative(root, games)
   });
   await ready(`${api}/api/projects`, service);
-  const towerFixture = createFloorDocument();
+  const towerFixture = capacityOnly
+    ? createBlankDocument(ASTRAEUM_FLOOR_1_MAP_ID, "Disposable Capacity")
+    : createFloorDocument();
   towerFixture.objects = towerFixture.objects.filter(object => object.type !== "terrain-tile" ||
     ![[256, 256], [288, 288]].some(([x, y]) => object.transform.x === x && object.transform.y === y));
   const towerSave = !connectedPlayOnly && await fetch(`${api}/api/projects/${ASTRAEUM_PROJECT_ID}/maps/${ASTRAEUM_FLOOR_1_MAP_ID}`, {
@@ -500,6 +505,9 @@ try {
   await cdp("Runtime.enable");
   await cdp("Page.enable");
   await cdp("Network.enable");
+  if (capacityOnly) {
+    await cdp("Emulation.setDeviceMetricsOverride", { width: 882, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
   await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `
     window.repairImages = [];
     const NativeImage = window.Image;
@@ -516,7 +524,68 @@ try {
         document.addEventListener(type, e => window.repairEvents.push({
           type, id:e.target.id, value:e.target.value, trusted:e.isTrusted
         }), true);`);
-  if (connectedPlayOnly) {
+  if (capacityOnly) {
+    assert.equal(await evaluate("window.__studioTest.identity().projectId"), ASTRAEUM_PROJECT_ID);
+    const layout = await evaluate(`(() => {
+      const toolbar = document.querySelector(".toolbar").getBoundingClientRect();
+      const controls = [...document.querySelectorAll(".toolbar button, .toolbar select, .toolbar input, #build-capacity")]
+        .filter(element => element.getClientRects().length && !element.closest("dialog"))
+        .map(element => { const r = element.getBoundingClientRect(); return {
+          id: element.id || element.tagName, left: r.left, right: r.right, top: r.top, bottom: r.bottom
+        }; });
+      return { width: innerWidth, toolbar: { left: toolbar.left, right: toolbar.right, top: toolbar.top, bottom: toolbar.bottom },
+        meterVisible: !document.querySelector("#build-capacity").hidden, controls };
+    })()`);
+    assert.equal(layout.width, 882);
+    assert.ok(layout.meterVisible && layout.controls.some(control => control.id === "build-capacity"));
+    assert.ok(new Set(layout.controls.map(control => Math.round(control.top))).size > 1, "toolbar wraps");
+    for (const [index, control] of layout.controls.entries()) {
+      assert.ok(control.left >= layout.toolbar.left && control.right <= layout.toolbar.right &&
+        control.top >= layout.toolbar.top && control.bottom <= layout.toolbar.bottom &&
+        control.left >= 0 && control.right <= layout.width, `${control.id} fits`);
+      for (const other of layout.controls.slice(index + 1)) {
+        assert.ok(control.right <= other.left || other.right <= control.left ||
+          control.bottom <= other.top || other.bottom <= control.top, `${control.id} overlaps ${other.id}`);
+      }
+    }
+    await evaluate("window.__studioTest.setView({cameraX:1408,cameraY:1408,zoom:1})");
+    const inspect = async () => {
+      const sections = await evaluate("window.__studioTest.sections()");
+      const value = await evaluate('document.querySelector("#build-capacity-meter").getAttribute("aria-valuetext")');
+      const count = Number(value.match(/^([\\d,]+)/)[1].replaceAll(",", ""));
+      const snapshot = { model: ASTRAEUM_MODEL, startingMapId: ASTRAEUM_FLOOR_1_MAP_ID,
+        levels: [{ mapId: ASTRAEUM_FLOOR_1_MAP_ID, model: ASTRAEUM_MODEL, sections, archivedSections: [] }] };
+      const exported = createAstraeumCampaign(snapshot, ASSET_CATALOG).campaign.levels[0].map.sections[0].map;
+      assert.equal(count, exported.objects.length, "accessible count matches actual exported objects");
+      return { count, sections, collisions: exported.collisions.length };
+    };
+    const before = await inspect();
+    await chooseTool("paint");
+    if (await evaluate('document.querySelector(\'.layer-row[data-layer="walls"] [data-action="lock"]\').getAttribute("aria-pressed")') === "true") {
+      await click('.layer-row[data-layer="walls"] [data-action="lock"]');
+    }
+    await click('.asset-card[data-asset-id="wall-damp-stone"]');
+    const point = await evaluate("window.__studioTest.worldToClient(1504,1504)");
+    await mouse("mousePressed", point.x, point.y);
+    await mouse("mouseReleased", point.x, point.y);
+    const placed = await inspect();
+    assert.equal(placed.count, before.count + 2, "wall adds an exported object and collision object");
+    assert.equal(placed.collisions, before.collisions + 1);
+    assert.equal(placed.sections[0].document.objects.length, before.sections[0].document.objects.length + 1);
+    await click("#undo");
+    const undone = await inspect();
+    assert.equal(undone.count, before.count);
+    assert.deepEqual(undone.sections, before.sections);
+    await click("#redo");
+    const redone = await inspect();
+    assert.equal(redone.count, placed.count);
+    assert.deepEqual(redone.sections, placed.sections);
+    assert.equal(redone.collisions, placed.collisions);
+    diagnostics.capacity = { viewport: layout, before: before.count, placed: placed.count,
+      undone: undone.count, redone: redone.count, collisionDelta: placed.collisions - before.collisions };
+    await controls("build-capacity-after-redo");
+    diagnostics.phases.push("882px toolbar and real wall placement/Undo/Redo agree with exported object counts");
+  } else if (connectedPlayOnly) {
     for (const fixture of diagnostics.connectedFixtures) await verifyConnectedPlay(fixture);
     await openProject(first.projectId);
     await verifyPlay("generic-preview");

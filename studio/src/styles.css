@@ -23,10 +23,19 @@ button:disabled { opacity: .48; cursor: default; }
 .brand-mark { display: grid; place-items: center; width: 25px; height: 25px; color: white; font-weight: 800; border-radius: 6px; background: #387eb7; }
 .project-name { padding-left: 9px; color: #b7bfca; border-left: 1px solid #494e58; white-space: nowrap; }
 .project-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.build-capacity { --capacity-fill: #55a7e8; display: flex; align-items: center; flex-wrap: wrap; max-width: 100%; gap: 7px; color: #b7bfca; font-size: 16px; font-weight: 600; }
+.build-capacity progress { appearance: none; display: block; width: 92px; padding: 0; overflow: hidden; border: 1px solid #59616e; border-radius: 4px; background: #21242a; }
+.build-capacity progress::-moz-progress-bar { background: var(--capacity-fill); }
+.build-capacity progress::-webkit-progress-bar { background: #21242a; }
+.build-capacity progress::-webkit-progress-value { background: var(--capacity-fill); }
+.screen-reader-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.build-capacity.warning { --capacity-fill: #e8ba67; color: #e8ba67; }
+.build-capacity.over-limit { --capacity-fill: #ff6670; color: #ff858d; }
 .tool-group { padding: 0 8px; }
 .tool-group, .file-actions { min-width: 0; max-width: 100%; flex-wrap: wrap; }
 .tool-picker { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 #editor-tool, #section-select, #boundary-mode { padding: 5px; color: inherit; background: #21242a; border: 1px solid #59616e; border-radius: 4px; }
+#editor-tool, .build-capacity progress { height: 30px; }
 .tool-settings { position: absolute; top: 10px; right: 10px; max-width: min(390px, 60%); max-height: calc(100% - 60px); overflow-y: auto; padding: 8px 10px; border: 1px solid #59616e; border-radius: 5px; background: #22252bf2; }
 .tool-settings p { margin: 0; }
 #paint-options { display: grid; gap: 6px; margin: 6px 0 0; padding: 6px; }

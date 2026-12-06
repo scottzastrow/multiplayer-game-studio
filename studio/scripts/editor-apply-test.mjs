@@ -10,6 +10,7 @@ import { register } from "node:module";
 import { connectedFixture } from "./connected-play-fixtures.mjs";
 import { ASSET_CATALOG } from "../../games/astraeum-tower/src/catalog.js";
 import * as towerProject from "../../games/astraeum-tower/src/project.js";
+import { countSectionExportObjects } from "../../games/astraeum-tower/src/export-capacity.js";
 import * as generic from "../../games/generic-grid-v1/src/project.js";
 import * as towerRender from "../../games/astraeum-tower/src/design-render.js";
 import { towerLightingSettings } from "../../games/astraeum-tower/src/lighting/tower-lighting.js";
@@ -34,7 +35,7 @@ const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
 const main = (await readFile(new URL("../src/main.js", import.meta.url), "utf8"))
   .replace(/^import\s[\s\S]*?;\r?$/gm, "")
-  .replaceAll("import.meta.env", "({ DEV: false })")
+  .replaceAll("import.meta.env", "({ DEV: false, BASE_URL: '/' })")
   .replaceAll("import.meta.url", JSON.stringify(new URL("../src/main.js", import.meta.url).href))
   .split("\nopenFloor().catch(")[0];
 assert.match(html, /id="export-game"/, "Studio offers the Astraeum export action");
@@ -228,7 +229,8 @@ function editor(model) {
     ...boundaries, ...terrain, ...paint, ...fill, ...coordinates, ...identity,
     fetch: (...args) => fetchHandler(...args),
     createTowerInteractionState,
-    RUNTIME_MAP_CELL_SIZE: 32, RUNTIME_MAX_MAP_DIMENSION: 2048,
+    RUNTIME_MAP_CELL_SIZE: 32, RUNTIME_MAX_MAP_DIMENSION: 2048, MAX_MAP_OBJECTS: 4096,
+    countSectionExportObjects,
     CustomEvent: class { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } },
     ARTWORK_CREDIT: "", structuredClone, TextEncoder, console,
     URL: { createObjectURL: () => "blob:fixture", revokeObjectURL() {} }, setTimeout,
@@ -236,6 +238,7 @@ function editor(model) {
     localStorage: { getItem() { return null; }, setItem() {} },
     ResizeObserver: class { observe() {} }
   });
+  sandbox.studioFetch = (...args) => sandbox.fetch(...args);
   runInContext(`${main}
     globalThis.testEditor = { state, configureEvents, configurePalette, refreshChrome, activateAssetCatalog, render, play, stop, save, transitionExit, updateInspector, fetchDesign, installDesign };
   `, sandbox);
@@ -291,6 +294,77 @@ function editor(model) {
   const resetFrame = () => { $("#map-canvas").getContext().calls.length = 0; };
   return { ...api, $, tool, asset, drag, key, activate, documents, outline, resetFrame, sandbox,
     setFetch(handler) { fetchHandler = handler; } };
+}
+
+{
+  const e = editor(towerProject);
+  const { state, $ } = e;
+  const value = () => $("#build-capacity-meter").attributes["aria-valuetext"];
+  const count = () => Number(value().match(/^([\d,]+)/)[1].replaceAll(",", ""));
+  assert.equal($("#build-capacity-label").textContent, "Build Capacity");
+  assert.equal($("#build-capacity").hidden, false);
+  const before = count();
+  e.tool("paint");
+  const card = $('.asset-card[data-asset-id="wall-damp-stone"]');
+  card.dispatch("pointerdown", { button: 0, clientX: -40, clientY: 512, pointerId: 3 });
+  card.dispatch("pointermove", { clientX: 512, clientY: 512, pointerId: 3 });
+  card.dispatch("pointerup", { clientX: 512, clientY: 512, pointerId: 3 });
+  const placed = count();
+  assert.equal(placed, before + 2, "one wall adds its visible object and generated collision object");
+  $("#undo").click();
+  assert.equal(count(), before, "undo removes the wall's export objects");
+  $("#redo").click();
+  assert.equal(count(), placed, "redo restores the wall's export objects");
+  e.tool("select");
+  e.drag([[512, 512], [512, 512]]);
+  $("#delete-object").click();
+  assert.equal(count(), before, "deleting the placed wall removes both export objects");
+  $("#undo").click();
+  assert.equal(count(), placed, "undo restores the deleted wall");
+  $("#redo").click();
+  assert.equal(count(), before, "redo deletes the wall again");
+  $("#undo").click();
+  const neighbor = { sectionId: "neighbor", mapId: "neighbor-map", gridX: 1, gridY: 0,
+    document: towerProject.createEmptyLevelDocument("neighbor-map", "Neighbor") };
+  neighbor.savedJson = JSON.stringify(neighbor.document);
+  state.sections.push(neighbor);
+  e.refreshChrome();
+  $("#section-select").dispatch("change", { target: { value: "neighbor" } });
+  assert.equal(count(), countSectionExportObjects(neighbor, state.sections, null, state.assetCatalog));
+  $("#section-select").dispatch("change", { target: { value: "root" } });
+  assert.equal(count(), placed, "switching sections restores the selected section count");
+
+  const capacityDocument = towerProject.createEmptyLevelDocument("apply-map", "Capacity fixture");
+  capacityDocument.objects.push(towerProject.createDesignObject("capacity-wall-first", "wall-damp-stone",
+    { x: 1504, y: 1504 }, 0));
+  const section = { ...state.sections.find(item => item.sectionId === "root"), document: capacityDocument };
+  const initial = countSectionExportObjects(section, [section], null, state.assetCatalog);
+  const walls = Math.floor((3686 - initial) / 2);
+  for (let i = 0; i < walls; i++) {
+    capacityDocument.objects.push(towerProject.createDesignObject(`capacity-wall-${i}`, "wall-damp-stone",
+      { x: 1504, y: 1504 }, i));
+  }
+  const addProp = i => capacityDocument.objects.push(towerProject.createDesignObject(`capacity-prop-${i}`,
+    "prop-barrel", { x: 1504, y: 1504 }, i));
+  let props = 0;
+  for (const target of [3686, 3687, 4096, 4097]) {
+    const current = countSectionExportObjects(section, [section], null, state.assetCatalog);
+    for (let i = current; i < target; i++) addProp(props++);
+    state.document = { ...capacityDocument, objects: [...capacityDocument.objects] };
+    e.refreshChrome();
+    assert.equal(count(), target);
+    assert.equal($("#build-capacity").classList.contains("warning"), target >= 3687 && target <= 4096);
+    assert.equal($("#build-capacity").classList.contains("over-limit"), target > 4096);
+    assert.equal($("#build-capacity-meter").value, Math.min(target, 4096));
+    assert.match(value(), new RegExp(`^${target.toLocaleString("en-US")} / 4,096`));
+    assert.equal($("#build-capacity-status").textContent, value());
+    if (target > 4096) assert.match(value(), /Over limit/);
+    else if (target >= 3687) assert.match(value(), /Near limit/);
+    else assert.doesNotMatch(value(), /limit/);
+    assert.equal($("#build-capacity-label").textContent, "Build Capacity");
+  }
+  const genericEditor = editor(generic);
+  assert.equal(genericEditor.$("#build-capacity").hidden, true);
 }
 
 for (const archivedRoot of [false, true]) {
@@ -504,7 +578,7 @@ for (const model of [generic, towerProject]) {
     await new Promise(resolve => setImmediate(resolve));
   }
   assert.equal(state.levelBusy, false, `${modelId} Add Level event completes`);
-  assert.equal($("#level-dialog").open, false);
+  assert.equal($("#level-dialog").open, false, $("#level-message").textContent || $("#status").textContent);
   const createRequest = requests.find(request => request.options.method === "POST");
   assert.ok(createRequest, `${modelId} Add Level event sends its request`);
   assert.deepEqual(JSON.parse(createRequest.options.body),
@@ -1157,6 +1231,7 @@ for (const model of [generic, towerProject]) {
     JSON.stringify(update.document), "committed documents exactly equal the rendered preview's plan");
   assert.equal(state.undo.length, 1);
   assert.equal($("#save-state").classList.contains("dirty"), true);
+  assert.equal($("#save-state").textContent, "● Unsaved");
   $("#undo").click();
   assert.equal(e.documents(), before);
   $("#redo").click();

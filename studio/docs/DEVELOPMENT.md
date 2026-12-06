@@ -750,6 +750,63 @@ and Astraeum's artwork, collision, and movement checks still pass.
 
 ## 5. Verification
 
+### Build Capacity toolbar meter
+
+The Astraeum meter counts the selected draft section using the exporter's
+shared object classification and generated blocked-area rectangles. Aries is
+a spawn, not an export object; visible colliding objects also generate
+collision objects. The count is per section, not the combined level limit or
+a promise that other export validation succeeds. Generic export is unsupported.
+The meter warns at 90% and explicitly reports a count above the public
+`MAX_MAP_OBJECTS`; it does not change authoring or export limits.
+
+On `feat/build-capacity-bar`, based on Studio `0fe029f`, focused
+`npm run studio:apply:test` exercised registered wall placement, deletion,
+Undo/Redo, section selection and warning/over-limit presentation with
+substituted browser I/O. `npm run studio:game-package:test` compared section
+counts with actual exported maps, including custom boundaries, and checked
+public campaign validation at 4,096 and 4,097 objects.
+`node studio\scripts\build-capacity-layout-test.mjs` checked the actual
+toolbar markup and styles at 882 px in isolated headless Chrome; it did not
+load the editor or verify native-browser editing. These changes use kit 0.6.0,
+Theme SDK 0.3.0, Engine revision `0a721fbe79d9fce52ef4261314b8b835d17c6d45`.
+They are working-tree changes, not a shipped Engine feature.
+
+On 2026-12-06, `studio:apply:test` additionally confirmed normal color at
+3,686 objects, yellow at 3,687 and 4,096, and red at 4,097. The package test
+confirmed public validation accepts 4,096 and rejects 4,097.
+One disposable full-editor attempt,
+`node studio\scripts\sections-smoke.mjs --build-capacity-only`, stopped at
+**Opening Floor 1...** before the editor became ready. No browser toolbar or
+wall-interaction assertions ran. Diagnostics, screenshot, isolated database
+and logs remain in `studio\data\sections-smoke-zWqPTk\`; no startup cause was
+established. Test-owned processes were stopped. This is not end-to-end
+acceptance, and the requested conditional commit was not made.
+
+On 2026-12-06, a running Studio editor using a disposable copy of the
+Astraeum starter was inspected in headless Firefox. Before the styling
+change, the native progress element was 12 px high with `appearance: auto`,
+while the Tool dropdown was 29 px high. The meter and dropdown now both
+measure 30 px. At 1920 and 882 px, Firefox screenshot pixels confirmed a
+28 px interior fill and track, including blue, amber and red states; the
+882 px toolbar wrapped. The colors were set on the DOM for these visual
+checks, not reached through editing. The accessible count and status remained
+present, and only the label and bar were visible. Chrome screenshot pixels
+also confirmed the red fill and track. This is focused layout evidence, not
+full editor interaction or export acceptance.
+
+On 2026-12-06, a disposable saved Astraeum starter was opened in Firefox at
+882 px. Rectangle Fill added four barrel objects and Undo restored the
+original object count and Saved state. The saved-state label remained 86 px
+wide and all 19 measured toolbar element rectangles were unchanged across
+Saved, Unsaved and Undo. An initial assertion used a glyph corrupted by the
+PowerShell pipe; the corrected encoding-safe run passed. No layout change
+was needed beyond shortening the Unsaved label.
+
+The user separately confirmed that editing the map no longer shifts the
+toolbar when Saved changes to Unsaved. This manual confirmation does not
+establish the earlier blocked wall-placement browser acceptance.
+
 ### Evidence labels and choosing commands
 
 The ambient-lighting review follow-up on `feature/astraeum-ambient-lighting`

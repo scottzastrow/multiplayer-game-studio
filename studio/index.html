@@ -10,6 +10,11 @@
     <div id="studio" data-testid="studio" data-play-state="idle">
       <header class="toolbar">
         <div class="brand"><span class="brand-mark">W</span><strong>Web Studio</strong><span id="project-name" class="project-name">Astraeum Tower · Floor 1</span></div>
+        <div id="build-capacity" class="build-capacity" hidden>
+          <span id="build-capacity-label">Build Capacity</span>
+          <progress id="build-capacity-meter" max="4096" value="0" aria-labelledby="build-capacity-label" aria-describedby="build-capacity-status"></progress>
+          <span id="build-capacity-status" class="screen-reader-only"></span>
+        </div>
         <nav class="tool-group" aria-label="Map tools">
           <label class="tool-picker" for="editor-tool">Tool
             <select id="editor-tool" disabled aria-describedby="tool-hint">

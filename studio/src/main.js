@@ -2,6 +2,7 @@ import { studioFetch } from "./studio-fetch.js";
 import { createLocalGame, mountLocalPreview } from "@multiplayer-game/local-preview";
 import { ARTWORK_CREDIT } from "../../games/astraeum-tower/src/catalog.js";
 import * as towerProject from "../../games/astraeum-tower/src/project.js";
+import { countSectionExportObjects } from "../../games/astraeum-tower/src/export-capacity.js";
 import * as generic from "../../games/generic-grid-v1/src/project.js";
 import { genericPreview, genericSkin } from "../../games/generic-grid-v1/src/runtime.js";
 import { createConnectedPreview, connectedSkin } from "../extensions/connected-play.js";
@@ -43,6 +44,7 @@ import { towerLightingSettings } from "../../games/astraeum-tower/src/lighting/t
 import { towerSkinFactory } from "../../games/astraeum-tower/src/skin.js";
 import {
   MAX_MAP_DIMENSION as RUNTIME_MAX_MAP_DIMENSION,
+  MAX_MAP_OBJECTS,
   MAP_CELL_SIZE as RUNTIME_MAP_CELL_SIZE,
   readStandardGamepad
 } from "@multiplayer-game/theme-sdk";
@@ -85,6 +87,7 @@ const PALETTE_VIEWS = Object.freeze({
 const UNRESOLVED_LABEL = "Unresolved collision";
 const HISTORY_LIMIT = 100;
 const NUDGE_PX = 5;
+let capacityCache = null;
 const PLAY_BADGES = Object.freeze({
   implemented: { text: "In Play", className: "badge play" },
   partial: { text: "Partial in Play", className: "badge partial" },
@@ -684,14 +687,41 @@ function applyHistory(from, to, message) {
 
 // ---------------------------------------------------------------- chrome
 
+function updateBuildCapacity() {
+  const element = $("#build-capacity");
+  const section = activeSection();
+  element.hidden = state.model !== ASTRAEUM_MODEL || !state.document || !section;
+  if (element.hidden) return;
+  const boundary = levelBoundary();
+  const layout = state.sections.map(({ gridX, gridY, document }) =>
+    `${gridX},${gridY},${document.bounds.width},${document.bounds.height}`).join(";");
+  if (!capacityCache || capacityCache.document !== section.document || capacityCache.boundary !== boundary ||
+      capacityCache.layout !== layout || capacityCache.catalog !== state.assetCatalog) {
+    capacityCache = { document: section.document, boundary, layout, catalog: state.assetCatalog,
+      count: countSectionExportObjects(section, state.sections, boundary, state.assetCatalog) };
+  }
+  const count = capacityCache.count;
+  const over = count > MAX_MAP_OBJECTS;
+  const warning = !over && count >= MAX_MAP_OBJECTS * 0.9;
+  const valueText = `${count.toLocaleString("en-US")} / ${MAX_MAP_OBJECTS.toLocaleString("en-US")}${over ? " — Over limit" : warning ? " — Near limit" : ""}`;
+  const meter = $("#build-capacity-meter");
+  meter.max = MAX_MAP_OBJECTS;
+  meter.value = Math.min(count, MAX_MAP_OBJECTS);
+  meter.setAttribute("aria-valuetext", valueText);
+  $("#build-capacity-status").textContent = valueText;
+  element.classList.toggle("warning", warning);
+  element.classList.toggle("over-limit", over);
+}
+
 function refreshChrome({ structure = true } = {}) {
   if (activeSection() && activeSection().document !== state.document) activeSection().document = state.document;
   const loaded = Boolean(state.document);
+  updateBuildCapacity();
   const isDirty = loaded && (dirty() || !state.persisted);
   updatePlayerSettings();
   updateMapSettings();
   $("#save-state").textContent = state.saveError ? "Save failed - unsaved" :
-    !loaded ? "Not loaded" : isDirty ? "● Unsaved changes" : "✓ Saved";
+    !loaded ? "Not loaded" : isDirty ? "● Unsaved" : "✓ Saved";
   $("#save-state").className = `save-state ${isDirty || !loaded ? "dirty" : "saved"}`;
   $("#save-state").classList.toggle("error", Boolean(state.saveError));
   $("#save-error").textContent = state.saveError ?? "";

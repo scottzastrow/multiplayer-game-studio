@@ -103,6 +103,14 @@ Objects cannot be moved across section ownership seams; place them in the
 target section instead. The old standalone World workspace is retired;
 its stored records remain separate and are not automatically attached.
 
+For Astraeum, **Build Capacity** in the top toolbar shows a bar for the selected
+section's current draft export-object count against the per-section limit.
+It includes generated collision and blocked-area objects, turns amber at 90%,
+and red above the limit. Screen readers can access the count and status. The
+count updates with edits and Undo/Redo; it does not guarantee that other export validation, including
+the combined level-wide object limit, will pass.
+Generic Grid has no supported game export and does not show the meter.
+
 ## Assets
 
 The bottom **Asset palette** is model-specific. Click a card to arm placement
