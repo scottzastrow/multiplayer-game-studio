@@ -114,6 +114,7 @@ const editorView = $("#editor-view");
 const playHost = $("#play-host");
 let playerSettingsReturnFocus = null;
 let playerControllerStatusTimer = null;
+let connectedPlayNoticeDismissed = false;
 const state = {
   document: null,
   loadedPayload: null,
@@ -745,7 +746,7 @@ function refreshChrome({ structure = true } = {}) {
       ? "Play all sections with combat and authored stairs exits. Doors are decorative."
       : "Play all sections of this level (movement, camera and collision only)."
     : pendingGesture ? "Apply or cancel the current edit before Play." : "Play this level.";
-  $("#play-limitation").hidden = !usesConnectedPreview();
+  $("#play-limitation").hidden = connectedPlayNoticeDismissed || !usesConnectedPreview();
   for (const id of ["save", "play", "open-game", "new-game", "import-assets"]) {
     $(`#${id}`).disabled ||= state.levelBusy || state.switching;
   }
@@ -3470,8 +3471,9 @@ function configureEvents() {
     if ((state.fillPreview || state.boundaryDraft ||
         ["brush", "fill", "boundary-grid", "boundary-polygon"].includes(state.pointerMode)) &&
         event.code !== "Escape") {
-      if (event.code === "Tab" || (event.target instanceof Element && event.target.closest("#tool-settings") &&
-          event.target.closest("button") && ["Enter", "Space"].includes(event.code))) return;
+      if (event.code === "Tab" || (event.target instanceof Element && ["Enter", "Space"].includes(event.code) &&
+          (event.target === $("#play-limitation-close") ||
+           (event.target.closest("#tool-settings") && event.target.closest("button"))))) return;
       event.preventDefault();
       return;
     }
@@ -3548,6 +3550,10 @@ function configureEvents() {
   });
   $("#undo").addEventListener("click", undo);
   $("#redo").addEventListener("click", redo);
+  $("#play-limitation-close").addEventListener("click", () => {
+    connectedPlayNoticeDismissed = true;
+    $("#play-limitation").hidden = true;
+  });
   $("#duplicate-selection").addEventListener("click", duplicateSelection);
   $("#show-grid").addEventListener("change", event => {
     state.showGrid = event.target.checked;

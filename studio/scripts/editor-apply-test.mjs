@@ -803,6 +803,10 @@ for (const model of [generic, towerProject]) {
   assert.equal(state.archivedSections[0].sectionId, "root");
   assert.equal(state.archivedSections[0].document.name, "Unsaved root");
   assert.equal($("#play-limitation").hidden, false, "an archived root uses the limited connected preview");
+  $("#play-limitation-close").click();
+  assert.equal($("#play-limitation").hidden, true, "the connected Play notice can be dismissed");
+  e.refreshChrome();
+  assert.equal($("#play-limitation").hidden, true, "refreshing the toolbar does not reopen the notice");
   let previewArgs;
   e.sandbox.createConnectedPreview = (sections, options) => {
     previewArgs = { sections, options };
@@ -813,6 +817,8 @@ for (const model of [generic, towerProject]) {
   assert.equal(previewArgs.sections[0].sectionId, "east");
   assert.equal(previewArgs.options.rootDocument, state.archivedSections[0].document);
   $("#undo").click();
+  e.refreshChrome();
+  assert.equal($("#play-limitation").hidden, true, "dismissal survives section history changes");
   assert.equal(state.activeSectionId, "root");
   assert.equal(state.sections.find(section => section.sectionId === "root").document.name, "Unsaved root");
 }
@@ -1456,6 +1462,10 @@ for (const model of [generic, towerProject]) {
   assert.equal(input.documents(), original, "Fill pointerup plans a preview without placing walls");
   assert.equal(input.$("#fill-apply").disabled, false);
   assert.equal(input.$("#fill-cancel").disabled, false);
+  for (const code of ["Enter", "Space"]) {
+    assert.ok(!input.key("#play-limitation-close", code).defaultPrevented,
+      `${code} can dismiss the Connected Play notice during a fill preview`);
+  }
   assert.match(input.$("#tool-hint").textContent, /placement target/);
   const expectedFill = JSON.stringify(input.state.fillPreview.plan.updates[0].document);
   input.activate("#fill-apply", "Space");
@@ -1504,6 +1514,10 @@ for (const model of [generic, towerProject]) {
   assert.equal($("#boundary-apply").disabled, false);
   assert.equal($("#undo").disabled, true);
   assert.ok(e.key("#boundary-cancel", "Tab").defaultPrevented !== true);
+  for (const code of ["Enter", "Space"]) {
+    assert.ok(!e.key("#play-limitation-close", code).defaultPrevented,
+      `${code} can dismiss the Connected Play notice during a boundary preview`);
+  }
   assert.equal(e.key("#map-canvas", "KeyZ").defaultPrevented, true);
   activate("#boundary-cancel", "Space");
   assert.equal(documents(), baseline);
