@@ -4,7 +4,7 @@ import { register } from "node:module";
 
 register("./public-runtime-loader.mjs", import.meta.url);
 const { unzipSync } = await import("fflate");
-const { validateGameCampaign, campaignStartingMap } = await import("@multiplayer-game/theme-sdk");
+const { validateGameCampaign, campaignStartingMap, MAX_MAP_OBJECTS } = await import("@multiplayer-game/theme-sdk");
 const {
   GAME_PACKAGE_SDK_VERSION,
   GamePackageManifestSchema,
@@ -14,6 +14,7 @@ const {
   await import("@multiplayer-game/theme-sdk/package");
 const { buildGamePackage, packageAssetProvenance } = await import("../extensions/game-package.mjs");
 const tower = await import("../../games/astraeum-tower/src/project.js");
+const { countSectionExportObjects } = await import("../../games/astraeum-tower/src/export-capacity.js");
 const { createGridRectangleBoundary } = await import("../playable-boundaries.js");
 const { createConnectedPreview } = await import("../extensions/connected-play.js");
 const { importedAssetDefinition } = await import("../project-assets.js");
@@ -202,6 +203,8 @@ for (const wallFirst of [true, false]) {
   document.objects.push(...(wallFirst ? [wall, prop] : [prop, wall]));
   const converted = validateGameCampaign(createAstraeumCampaign(collisionSnapshot, ASSET_CATALOG).campaign);
   const map = converted.levels[0].map.sections[0].map;
+  assert.equal(countSectionExportObjects(collisionSnapshot.levels[0].sections[0],
+    collisionSnapshot.levels[0].sections, null, ASSET_CATALOG), map.objects.length);
   assert.ok(map.objects.some(object => object.id === "collision-0" && object.typeId === "prop"));
   const wallRect = tower.collisionRect(wall);
   assert.ok(map.collisions.some(collision => {
@@ -216,6 +219,38 @@ for (const wallFirst of [true, false]) {
 const { campaign: astraeumCampaign, media: mediaSources } =
   createAstraeumCampaign(orderedSnapshot, ASSET_CATALOG);
 const checkedCampaign = validateGameCampaign(astraeumCampaign);
+for (const [index, level] of orderedSnapshot.levels.entries()) {
+  const rootSection = [...level.sections, ...level.archivedSections].find(section => section.mapId === level.mapId);
+  for (const section of level.sections) {
+    const exported = checkedCampaign.levels[index].map.sections.find(item => item.id === section.sectionId);
+    assert.equal(countSectionExportObjects(section, level.sections, rootSection.document.playableBoundary, ASSET_CATALOG),
+      exported.map.objects.length, `capacity matches actual export for ${section.sectionId}`);
+  }
+}
+{
+  const document = tower.createBlankDocument("capacity-level", "Capacity");
+  const section = makeSection("capacity-section", document.id, 0, 0, document);
+  const capacitySnapshot = { model: ASTRAEUM_MODEL, startingMapId: document.id,
+    levels: [{ mapId: document.id, model: ASTRAEUM_MODEL, sections: [section], archivedSections: [] }] };
+  document.objects.push(tower.createDesignObject("budget-wall-first", "wall-damp-stone", { x: 1504, y: 1504 }, 0));
+  const initial = countSectionExportObjects(section, [section], null, ASSET_CATALOG);
+  const remaining = MAX_MAP_OBJECTS - initial;
+  for (let i = 0; i < Math.floor(remaining / 2); i++) {
+    document.objects.push(tower.createDesignObject(`budget-wall-${i}`, "wall-damp-stone", { x: 1504, y: 1504 }, i));
+  }
+  if (remaining % 2) {
+    document.objects.push(tower.createDesignObject("budget-prop", "prop-barrel", { x: 1504, y: 1504 }, 3000));
+  }
+  const atLimit = createAstraeumCampaign(capacitySnapshot, ASSET_CATALOG).campaign;
+  assert.equal(countSectionExportObjects(section, [section], null, ASSET_CATALOG), MAX_MAP_OBJECTS);
+  assert.equal(atLimit.levels[0].map.sections[0].map.objects.length, MAX_MAP_OBJECTS);
+  validateGameCampaign(atLimit);
+  document.objects.push(tower.createDesignObject("budget-extra", "prop-barrel", { x: 1504, y: 1504 }, 3001));
+  const overLimit = createAstraeumCampaign(capacitySnapshot, ASSET_CATALOG).campaign;
+  assert.equal(countSectionExportObjects(section, [section], null, ASSET_CATALOG), MAX_MAP_OBJECTS + 1);
+  assert.equal(overLimit.levels[0].map.sections[0].map.objects.length, MAX_MAP_OBJECTS + 1);
+  assert.throws(() => validateGameCampaign(overLimit), /4096|too big|too many|maximum/i);
+}
 assert.equal(checkedCampaign.levels.length, 3);
 assert.equal(checkedCampaign.levels[0].map.sections.length, 2);
 assert.equal(checkedCampaign.levels[1].map.sections.length, 2);
@@ -349,6 +384,11 @@ const safetySnapshot = { model: ASTRAEUM_MODEL, startingMapId: firstId, levels: 
 ] };
 const safetyCampaign = validateGameCampaign(createAstraeumCampaign(safetySnapshot, ASSET_CATALOG).campaign);
 const safetyMaps = safetyCampaign.levels[1].map.sections;
+for (const section of safetySections) {
+  const exported = safetyMaps.find(item => item.id === section.sectionId);
+  assert.equal(countSectionExportObjects(section, safetySections, rootDocument.playableBoundary, ASSET_CATALOG),
+    exported.map.objects.length, "capacity includes custom boundary blockers");
+}
 assert.ok(safetyMaps[1].map.spawns.some(spawn => spawn.id === "reserved-player-spawn"));
 for (const sectionId of ["safety-root", "safety-east"]) {
   const candidate = structuredClone(safetyCampaign);

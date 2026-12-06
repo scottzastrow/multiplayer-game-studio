@@ -5,10 +5,10 @@ import {
 import { ASSET_CATALOG } from "./catalog.js";
 import {
   collisionRect,
-  floorDocumentGrid,
   validateFloorDocument
 } from "./project.js";
-import { blockedSectionCells, cellRectangles, defaultBoundaryCells, playableBoundaryCells } from "../../../studio/playable-boundaries.js";
+import { exportObjectKind, exportSectionBlockers } from "./export-capacity.js";
+import { defaultBoundaryCells, playableBoundaryCells } from "../../../studio/playable-boundaries.js";
 import { sectionOrigin } from "../../../studio/world-coordinates.js";
 import provenance from "../assets/provenance.json" with { type: "json" };
 
@@ -240,7 +240,8 @@ function sectionMap(level, section, assetCatalog, importedAssets, media) {
   };
 
   for (const [objectIndex, object] of document.objects.entries()) {
-    if (object.assetId === "spawn-aries") {
+    const kind = exportObjectKind(object);
+    if (kind === "player-spawn") {
       spawns.push({
         id: object.id,
         kind: "player",
@@ -254,7 +255,7 @@ function sectionMap(level, section, assetCatalog, importedAssets, media) {
     if (!asset) {
       fail(`Level ${level.mapId}, section ${section.sectionId}, object ${object.id} uses unsupported asset ${object.assetId}.`);
     }
-    if (object.assetId === "collision-box") {
+    if (kind === "collision") {
       const rect = collisionRect(object);
       if (!rect) fail(`Level ${level.mapId}, section ${section.sectionId}, collision ${object.id} has no collision shape.`);
       addCollision(rect, object.id);
@@ -318,7 +319,7 @@ function sectionMap(level, section, assetCatalog, importedAssets, media) {
       properties
     });
 
-    if (object.collision) {
+    if (kind === "colliding-object") {
       const rect = collisionRect(object);
       if (!rect) fail(`Level ${level.mapId}, section ${section.sectionId}, object ${object.id} has invalid collision geometry.`);
       addCollision(rect, object.id);
@@ -399,16 +400,8 @@ export function createAstraeumCampaign(snapshot, assetCatalog, importedAssetRows
       : defaultBoundaryCells(positions);
     const converted = level.sections.map(section => {
       const converted = sectionMap(level, section, assetCatalog, importedAssets, media);
-      const origin = sectionOrigin(section.gridX, section.gridY);
-      const grid = floorDocumentGrid(converted.document, assetCatalog);
-      const blocked = blockedSectionCells(converted.document.bounds, origin, playable, grid);
-      for (const rectangle of cellRectangles(blocked)) {
-        const rect = {
-          x: rectangle.x * CELL_SIZE,
-          y: rectangle.y * CELL_SIZE,
-          width: rectangle.width * CELL_SIZE,
-          height: rectangle.height * CELL_SIZE
-        };
+      const { blocked, rectangles } = exportSectionBlockers({ ...section, document: converted.document }, playable, assetCatalog);
+      for (const rect of rectangles) {
         const nextCollisionIndex = converted.definition.map.collisions.length + 1;
         const generated = collisionObject(rect, nextCollisionIndex);
         let objectId = generated.object.id;
