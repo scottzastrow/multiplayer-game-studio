@@ -3471,8 +3471,9 @@ function configureEvents() {
     if ((state.fillPreview || state.boundaryDraft ||
         ["brush", "fill", "boundary-grid", "boundary-polygon"].includes(state.pointerMode)) &&
         event.code !== "Escape") {
-      if (event.code === "Tab" || (event.target instanceof Element && event.target.closest("#tool-settings") &&
-          event.target.closest("button") && ["Enter", "Space"].includes(event.code))) return;
+      if (event.code === "Tab" || (event.target instanceof Element && ["Enter", "Space"].includes(event.code) &&
+          (event.target === $("#play-limitation-close") ||
+           (event.target.closest("#tool-settings") && event.target.closest("button"))))) return;
       event.preventDefault();
       return;
     }

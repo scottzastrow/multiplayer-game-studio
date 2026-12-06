@@ -1462,6 +1462,10 @@ for (const model of [generic, towerProject]) {
   assert.equal(input.documents(), original, "Fill pointerup plans a preview without placing walls");
   assert.equal(input.$("#fill-apply").disabled, false);
   assert.equal(input.$("#fill-cancel").disabled, false);
+  for (const code of ["Enter", "Space"]) {
+    assert.ok(!input.key("#play-limitation-close", code).defaultPrevented,
+      `${code} can dismiss the Connected Play notice during a fill preview`);
+  }
   assert.match(input.$("#tool-hint").textContent, /placement target/);
   const expectedFill = JSON.stringify(input.state.fillPreview.plan.updates[0].document);
   input.activate("#fill-apply", "Space");
@@ -1510,6 +1514,10 @@ for (const model of [generic, towerProject]) {
   assert.equal($("#boundary-apply").disabled, false);
   assert.equal($("#undo").disabled, true);
   assert.ok(e.key("#boundary-cancel", "Tab").defaultPrevented !== true);
+  for (const code of ["Enter", "Space"]) {
+    assert.ok(!e.key("#play-limitation-close", code).defaultPrevented,
+      `${code} can dismiss the Connected Play notice during a boundary preview`);
+  }
   assert.equal(e.key("#map-canvas", "KeyZ").defaultPrevented, true);
   activate("#boundary-cancel", "Space");
   assert.equal(documents(), baseline);
