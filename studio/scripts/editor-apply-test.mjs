@@ -803,6 +803,10 @@ for (const model of [generic, towerProject]) {
   assert.equal(state.archivedSections[0].sectionId, "root");
   assert.equal(state.archivedSections[0].document.name, "Unsaved root");
   assert.equal($("#play-limitation").hidden, false, "an archived root uses the limited connected preview");
+  $("#play-limitation-close").click();
+  assert.equal($("#play-limitation").hidden, true, "the connected Play notice can be dismissed");
+  e.refreshChrome();
+  assert.equal($("#play-limitation").hidden, true, "refreshing the toolbar does not reopen the notice");
   let previewArgs;
   e.sandbox.createConnectedPreview = (sections, options) => {
     previewArgs = { sections, options };
@@ -813,6 +817,8 @@ for (const model of [generic, towerProject]) {
   assert.equal(previewArgs.sections[0].sectionId, "east");
   assert.equal(previewArgs.options.rootDocument, state.archivedSections[0].document);
   $("#undo").click();
+  e.refreshChrome();
+  assert.equal($("#play-limitation").hidden, true, "dismissal survives section history changes");
   assert.equal(state.activeSectionId, "root");
   assert.equal(state.sections.find(section => section.sectionId === "root").document.name, "Unsaved root");
 }

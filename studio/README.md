@@ -82,6 +82,9 @@ copies starts or clears existing content. Addition preserves pan/zoom and is
 one undoable draft edit. Save the initial template before adding sections.
 At most 16 active sections are supported.
 
+The Connected Play message over the map can be closed with its **×** button.
+It stays closed until the page is reloaded.
+
 **Remove Section** previews identity, position and object count. Review start
 and boundary warnings before confirming. Other sections are not moved.
 At least one must remain; edit/reset a custom boundary first if it includes
