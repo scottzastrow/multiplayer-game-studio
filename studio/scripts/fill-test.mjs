@@ -203,6 +203,9 @@ try {
     assert.deepEqual(planFill(s, tileRect, { ...tileOptions, gapX: NaN }).updates, [],
       "disabled object-gap controls do not block terrain fills");
   }
+  const blockOptions = settings(generic, { assetId: "generic-block" });
+  const blockRect = fillRectangle({ x: 129, y: 130 }, { x: 170, y: 175 }, generic.ASSET_CATALOG["generic-block"]);
+  assert.equal(planFill([section(0, "snapped", generic)], blockRect, blockOptions).count, 4);
   rejection([section(0, "forced", generic)], { x: 1, y: 1, width: 64, height: 64 },
     settings(generic, { assetId: "generic-block" }), /configured grid alignment/);
   evidence.checks.push({ locksBoundsCapacitySizeMissingInvalidAndNoOp: "passed" });

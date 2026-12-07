@@ -9,6 +9,7 @@ export const MODEL = "generic-grid-v1";
 export const MAP_CELL_SIZE = 32;
 export const DEFAULT_DIMENSIONS = Object.freeze({ width: 2048, height: 2048 });
 export const MAX_MAP_DIMENSION = 2048;
+export const MAX_DESIGN_OBJECTS = 4000;
 export const DEFAULT_CAMERA_ZOOM = 1;
 export const MIN_CAMERA_ZOOM = 0.5;
 export const MAX_CAMERA_ZOOM = 2;
@@ -127,7 +128,9 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
   exact(document.bounds, ["width", "height"], "Bounds");
   validateDimensions(document.bounds);
   if (JSON.stringify(document.layers) !== JSON.stringify(DESIGN_LAYERS)) throw new TypeError("Invalid generic layers.");
-  if (!Array.isArray(document.objects) || document.objects.length > 4000) throw new TypeError("At most 4000 objects are allowed.");
+  if (!Array.isArray(document.objects) || document.objects.length > MAX_DESIGN_OBJECTS) {
+    throw new TypeError(`At most ${MAX_DESIGN_OBJECTS} objects are allowed.`);
+  }
   const ids = new Set();
   const unique = new Set();
   const terrain = new Set();

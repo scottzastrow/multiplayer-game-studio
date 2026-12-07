@@ -364,7 +364,9 @@ function editor(model) {
     assert.equal($("#build-capacity-label").textContent, "Build Capacity");
   }
   const genericEditor = editor(generic);
-  assert.equal(genericEditor.$("#build-capacity").hidden, true);
+  assert.equal(genericEditor.$("#build-capacity").hidden, false);
+  assert.equal(genericEditor.$("#build-capacity-meter").max, generic.MAX_DESIGN_OBJECTS);
+  assert.equal(genericEditor.$("#build-capacity-meter").value, genericEditor.state.document.objects.length);
 }
 
 for (const archivedRoot of [false, true]) {
