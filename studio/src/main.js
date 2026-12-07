@@ -48,7 +48,7 @@ import {
   MAP_CELL_SIZE as RUNTIME_MAP_CELL_SIZE,
   readStandardGamepad
 } from "@multiplayer-game/theme-sdk";
-import { ASTRAEUM_PROJECT_ID, ASTRAEUM_FLOOR_1_MAP_ID, ASTRAEUM_MODEL } from "../project-identity.js";
+import { ASTRAEUM_PROJECT_ID, ASTRAEUM_FLOOR_1_MAP_ID, ASTRAEUM_MODEL, isProjectMapId } from "../project-identity.js";
 import { importedAssetDefinition } from "../project-assets.js";
 import { sectionOrigin, worldToSection } from "../world-coordinates.js";
 import {
@@ -4257,6 +4257,20 @@ function activateAssetCatalog(modelId, assets) {
   state.artwork = { ...state.artwork, imported: assets.images };
 }
 
+const LAST_OPEN_MAP_KEY = "studio.last-open-map";
+
+function lastOpenMap() {
+  try {
+    const identity = JSON.parse(sessionStorage.getItem(LAST_OPEN_MAP_KEY) ?? "null");
+    if (isProjectMapId(identity?.projectId) && isProjectMapId(identity?.mapId)) {
+      return { projectId: identity.projectId, mapId: identity.mapId };
+    }
+  } catch {
+    // Storage may be disabled or contain an invalid preference.
+  }
+  return null;
+}
+
 function applyDesign(identity, payload, design, assets, sectionData) {
   const previous = { ...state, scene: { ...state.scene } };
   try {
@@ -4280,6 +4294,11 @@ function applyDesign(identity, payload, design, assets, sectionData) {
       }
     }
     throw error;
+  }
+  try {
+    sessionStorage.setItem(LAST_OPEN_MAP_KEY, JSON.stringify(identity));
+  } catch {
+    // Opening a game still works when browser storage is disabled.
   }
 }
 
@@ -4619,8 +4638,20 @@ async function openFloor() {
       }
     });
   }
-  const { payload, document: design, assets, sectionData } = await fetchDesign(state.identity, true);
-  applyDesign(state.identity, payload, design, assets, sectionData);
+  const remembered = lastOpenMap();
+  if (remembered) {
+    try {
+      const { payload, document: design, assets, sectionData } = await fetchDesign(remembered);
+      applyDesign(remembered, payload, design, assets, sectionData);
+      return;
+    } catch (error) {
+      console.warn("Could not reopen the previous Studio level:", error);
+    }
+  }
+  const initial = { projectId: ASTRAEUM_PROJECT_ID, mapId: ASTRAEUM_FLOOR_1_MAP_ID };
+  const { payload, document: design, assets, sectionData } = await fetchDesign(initial, true);
+  applyDesign(initial, payload, design, assets, sectionData);
+  if (remembered) setStatus("Could not reopen the previous level. Opened the default game.", true);
 }
 
 openFloor().catch(error => {
