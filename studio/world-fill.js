@@ -16,7 +16,9 @@ export function isBorderAsset(asset) {
 }
 
 export function fillRectangle(start, end, asset, border = false) {
-  if (isTerrainBrushAsset(asset) || border) {
+  const gridAligned = asset?.snap?.forced &&
+    (asset.pivot.x - asset.snap.x) % 32 === 0 && (asset.pivot.y - asset.snap.y) % 32 === 0;
+  if (isTerrainBrushAsset(asset) || gridAligned || border) {
     const rectangle = terrainRectangle(start, end);
     return { ...rectangle, width: rectangle.columns * 32, height: rectangle.rows * 32 };
   }

@@ -112,7 +112,7 @@ It includes generated collision and blocked-area objects, turns amber at 90%,
 and red above the limit. Screen readers can access the count and status. The
 count updates with edits and Undo/Redo; it does not guarantee that other export validation, including
 the combined level-wide object limit, will pass.
-Generic Grid has no supported game export and does not show the meter.
+For Generic Grid, the meter counts authored objects in the selected section against the 4,000-object Studio limit.
 
 ## Assets
 

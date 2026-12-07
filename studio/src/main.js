@@ -691,23 +691,26 @@ function applyHistory(from, to, message) {
 function updateBuildCapacity() {
   const element = $("#build-capacity");
   const section = activeSection();
-  element.hidden = state.model !== ASTRAEUM_MODEL || !state.document || !section;
+  element.hidden = !state.document || !section;
   if (element.hidden) return;
-  const boundary = levelBoundary();
+  const isTower = state.model === ASTRAEUM_MODEL;
+  const limit = isTower ? MAX_MAP_OBJECTS : generic.MAX_DESIGN_OBJECTS;
+  const boundary = isTower ? levelBoundary() : null;
   const layout = state.sections.map(({ gridX, gridY, document }) =>
     `${gridX},${gridY},${document.bounds.width},${document.bounds.height}`).join(";");
   if (!capacityCache || capacityCache.document !== section.document || capacityCache.boundary !== boundary ||
       capacityCache.layout !== layout || capacityCache.catalog !== state.assetCatalog) {
     capacityCache = { document: section.document, boundary, layout, catalog: state.assetCatalog,
-      count: countSectionExportObjects(section, state.sections, boundary, state.assetCatalog) };
+      count: isTower ? countSectionExportObjects(section, state.sections, boundary, state.assetCatalog)
+        : section.document.objects.length };
   }
   const count = capacityCache.count;
-  const over = count > MAX_MAP_OBJECTS;
-  const warning = !over && count >= MAX_MAP_OBJECTS * 0.9;
-  const valueText = `${count.toLocaleString("en-US")} / ${MAX_MAP_OBJECTS.toLocaleString("en-US")}${over ? " — Over limit" : warning ? " — Near limit" : ""}`;
+  const over = count > limit;
+  const warning = !over && count >= limit * 0.9;
+  const valueText = `${count.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")}${over ? " — Over limit" : warning ? " — Near limit" : ""}`;
   const meter = $("#build-capacity-meter");
-  meter.max = MAX_MAP_OBJECTS;
-  meter.value = Math.min(count, MAX_MAP_OBJECTS);
+  meter.max = limit;
+  meter.value = Math.min(count, limit);
   meter.setAttribute("aria-valuetext", valueText);
   $("#build-capacity-status").textContent = valueText;
   element.classList.toggle("warning", warning);
