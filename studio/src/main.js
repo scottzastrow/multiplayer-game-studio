@@ -733,12 +733,12 @@ function refreshChrome({ structure = true } = {}) {
   $("#save").disabled = !loaded || (!isDirty && state.persisted) || isPlaying() || Boolean(state.fillPreview);
   $("#save").disabled ||= state.saving;
   const pendingGesture = Boolean(state.fillPreview || state.boundaryDraft || state.pointerMode);
-  $("#export-game").disabled = !loaded || state.model !== ASTRAEUM_MODEL || isPlaying() ||
+  $("#export-game").disabled = !loaded || ![ASTRAEUM_MODEL, generic.MODEL].includes(state.model) || isPlaying() ||
     state.saving || state.exporting || state.switching || state.creating || state.levelBusy || pendingGesture;
-  $("#export-game").title = state.model !== ASTRAEUM_MODEL
-    ? "Export Game is available for Astraeum Floor campaigns."
+  $("#export-game").title = ![ASTRAEUM_MODEL, generic.MODEL].includes(state.model)
+    ? "Export Game is available for Astraeum Floor and Generic Grid projects."
     : pendingGesture ? "Apply or cancel the current edit before exporting."
-    : "Export the saved Astraeum campaign as a ZIP.";
+    : "Export the saved game as a ZIP. Generic Grid requires one active level and section.";
   $("#open-game").disabled = isPlaying() || state.saving || state.switching || !state.artwork;
   $("#new-game").disabled = isPlaying() || state.saving || state.switching || state.creating || !state.artwork;
   $("#import-assets").disabled = !loaded || isPlaying() || state.saving || state.switching || state.creating;
@@ -2981,7 +2981,7 @@ function validateExportCredits() {
 }
 
 function showExportDialog() {
-  if (!state.document || state.model !== ASTRAEUM_MODEL || isPlaying() || state.saving ||
+  if (!state.document || ![ASTRAEUM_MODEL, generic.MODEL].includes(state.model) || isPlaying() || state.saving ||
       state.exporting || state.switching || state.creating || state.levelBusy ||
       state.fillPreview || state.boundaryDraft || state.pointerMode) return;
   $("#export-project").value = "";
@@ -3004,7 +3004,7 @@ async function downloadSavedGamePackage() {
   state.exporting = true;
   refreshChrome({ structure: false });
   refreshExportActions();
-  $("#export-message").textContent = "Building and validating the saved Astraeum campaign ZIP…";
+  $("#export-message").textContent = "Building and validating the saved game ZIP…";
   try {
     const response = await studioFetch(`${import.meta.env.BASE_URL}api/projects/${encodeURIComponent(state.identity.projectId)}/export-game`, {
       method: "POST",
@@ -3027,14 +3027,14 @@ async function downloadSavedGamePackage() {
     const address = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = address;
-    link.download = "astraeum-game.zip";
+    link.download = state.model === generic.MODEL ? "generic-grid-game.zip" : "astraeum-game.zip";
     link.hidden = true;
     document.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(address), 0);
     $("#export-dialog").close();
-    setStatus("Exported the saved Astraeum campaign ZIP.");
+    setStatus("Exported the saved game ZIP.");
     return true;
   } catch (error) {
     $("#export-message").textContent = `Export failed: ${error.message}`;

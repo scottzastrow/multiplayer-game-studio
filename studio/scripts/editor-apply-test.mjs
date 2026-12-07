@@ -297,6 +297,26 @@ function editor(model) {
 }
 
 {
+  const e = editor(generic);
+  const { $ } = e;
+  assert.equal($("#export-game").disabled, false);
+  e.setFetch(async (url, options) => {
+    assert.match(url, /\/api\/projects\/apply-project\/export-game$/);
+    assert.equal(options.method, "POST");
+    return { ok: false, json: async () => ({ error: "Generic Grid export supports exactly one active level." }) };
+  });
+  $("#export-game").click();
+  assert.equal($("#export-dialog").open, true);
+  $("#export-project").value = "Generic Grid";
+  $("#export-author").value = "Fixture author";
+  $("#export-form").requestSubmit();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.match($("#export-message").textContent, /exactly one active level/);
+  assert.equal($("#export-dialog").open, true, "an unsupported saved layout remains actionable in the dialog");
+  $("#export-cancel").click();
+}
+
+{
   const e = editor(towerProject);
   const { state, $ } = e;
   const value = () => $("#build-capacity-meter").attributes["aria-valuetext"];

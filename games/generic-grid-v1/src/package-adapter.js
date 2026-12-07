@@ -1,0 +1,219 @@
+import { deflateSync, crc32 } from "node:zlib";
+import { boundaryCollisionRectangles } from "../../../studio/playable-boundaries.js";
+import { collisionRect, MODEL, objectBounds, validateFloorDocument } from "./project.js";
+
+export const GENERIC_PACKAGE_ID = "generic-grid";
+export const GENERIC_PACKAGE_VERSION = "1.0.0";
+
+function fail(message) {
+  throw new TypeError(message);
+}
+
+function pngChunk(type, data) {
+  const name = Buffer.from(type, "ascii");
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE(crc32(Buffer.concat([name, data])));
+  return Buffer.concat([length, name, data, checksum]);
+}
+
+function primitivePng(asset) {
+  const size = Buffer.alloc(13);
+  size.writeUInt32BE(32, 0);
+  size.writeUInt32BE(32, 4);
+  size[8] = 8;
+  size[9] = 6;
+  const rgb = asset.color ? Buffer.from(asset.color.slice(1), "hex") : Buffer.alloc(3);
+  const scanlines = Buffer.alloc(32 * (1 + 32 * 4));
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const offset = y * 129 + 1 + x * 4;
+      rgb.copy(scanlines, offset);
+      scanlines[offset + 3] = !asset.color ? 0 :
+        asset.type === "prop" && (x - 16) ** 2 + (y - 16) ** 2 >= 12 ** 2 ? 0 : 255;
+    }
+  }
+  return Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    pngChunk("IHDR", size),
+    pngChunk("IDAT", deflateSync(scanlines)),
+    pngChunk("IEND", Buffer.alloc(0))
+  ]);
+}
+
+export function createGenericPackageTheme({ project, author, course, version = GENERIC_PACKAGE_VERSION, assets, assetProvenance }) {
+  const revision = `${GENERIC_PACKAGE_ID}@${version}`;
+  return {
+    id: GENERIC_PACKAGE_ID, name: project, version, engineApiMajor: 1,
+    module: { id: "generic-grid", version: "1.0.0", stateSchemaVersion: 1 },
+    skin: {
+      rendererId: "generic-grid-skin", version: "1.0.0",
+      acceptedModuleId: "generic-grid", acceptedStateSchemaVersions: [1]
+    },
+    assetsDigest: "0".repeat(64),
+    settingsSchemaVersion: 1,
+    settingsSchema: {
+      maxPlayers: { type: "integer", minimum: 1, maximum: 32 },
+      maxSpectators: { type: "integer", minimum: 0, maximum: 64 },
+      initialNpcsPerPlayer: { type: "integer", minimum: 1, maximum: 100 },
+      npcPopulationGrowthPercent: { type: "number", minimum: 0, maximum: 100 },
+      baseNpcHealth: { type: "integer", minimum: 1, maximum: 100000 },
+      npcHealthGrowthPercent: { type: "number", minimum: 0, maximum: 100 },
+      respawnDelaySeconds: { type: "number", minimum: 0, maximum: 60 },
+      maxLevels: { type: "integer", minimum: 1, maximum: 100 },
+      themeRevision: { type: "string", const: revision }
+    },
+    settingsDefaults: {
+      maxPlayers: 4, maxSpectators: 8, initialNpcsPerPlayer: 10,
+      npcPopulationGrowthPercent: 20, baseNpcHealth: 100, npcHealthGrowthPercent: 10,
+      respawnDelaySeconds: 5, maxLevels: 5, themeRevision: revision
+    },
+    project, author, ...(course ? { course } : {}), assets, assetProvenance
+  };
+}
+
+export function createGenericCampaign(snapshot, assetCatalog, importedRows = []) {
+  if (snapshot?.model !== MODEL || !Array.isArray(snapshot.levels) || snapshot.levels.length !== 1) {
+    fail(`Generic Grid export supports exactly one active level; this project has ${snapshot?.levels?.length ?? 0}. Delete extra active levels before exporting.`);
+  }
+  const level = snapshot.levels[0];
+  if (snapshot.startingMapId !== level.mapId) fail("Generic Grid's only active level must be the saved starting level.");
+  if (level.model !== MODEL || level.sections?.length !== 1) {
+    fail(`Generic Grid export supports exactly one active section in level ${level.mapId}; found ${level.sections?.length ?? 0}. Remove extra active sections before exporting.`);
+  }
+  const section = level.sections[0];
+  const document = validateFloorDocument(section.document, assetCatalog);
+  if (section.mapId !== level.mapId || document.id !== level.mapId) {
+    fail(`Level ${level.mapId} must have its root document in its only active section.`);
+  }
+  if (section.gridX !== 0 || section.gridY !== 0) {
+    fail(`Level ${level.mapId} has a displaced section; Generic Grid export requires its only section at the world origin.`);
+  }
+  const imported = new Map(importedRows.map(row => [row.asset_id, row]));
+  const media = new Map();
+  const objects = [];
+  const collisions = [];
+  const spawns = [];
+  const objectIds = new Set(document.objects.map(object => object.id));
+  const collisionIds = new Set();
+  const addCollision = (id, rect, objectId) => {
+    if (rect.width % 32 || rect.height % 32) fail(`Collision ${id} is not a multiple of 32 pixels; the Engine cannot represent this authored blocker exactly.`);
+    let collisionId = `collision-${id}`;
+    while (collisionIds.has(collisionId)) collisionId += "-x";
+    collisionIds.add(collisionId);
+    collisions.push({ id: collisionId, objectId, shape: { type: "rect", width: rect.width, height: rect.height } });
+  };
+  const mediaFor = object => {
+    const asset = assetCatalog[object.assetId];
+    if (asset.imported) {
+      const row = imported.get(object.assetId);
+      if (!row) fail(`Object ${object.id} references missing imported artwork ${object.assetId}.`);
+      const mediaId = `imported-${row.sha256.slice(0, 24)}`;
+      const descriptor = {
+        mediaId, file: `${mediaId}.png`, kind: "imported", assetId: row.asset_id,
+        provenance: { author: row.author, source: row.source, sourceFilename: row.source_filename }
+      };
+      const previous = media.get(mediaId);
+      if (previous && JSON.stringify(previous) !== JSON.stringify(descriptor)) fail(`Artwork ${mediaId} has conflicting attribution.`);
+      media.set(mediaId, descriptor);
+      return mediaId;
+    }
+    const mediaId = `generic-${object.assetId}`;
+    if (!media.has(mediaId)) {
+      media.set(mediaId, {
+        mediaId, file: `${mediaId}.png`, kind: "generated", bytes: primitivePng(asset),
+        provenance: {
+          author: "Studio Generic Grid", source: "Studio Generic Grid primitive catalog",
+          sourceFilename: `${mediaId}.png`
+        }
+      });
+    }
+    return mediaId;
+  };
+  for (const object of document.objects) {
+    if (object.type === "spawn") {
+      spawns.push({
+        id: object.id, kind: "player",
+        position: { x: object.transform.x + 16, y: object.transform.y + 16 }, radius: 8
+      });
+      continue;
+    }
+    const asset = assetCatalog[object.assetId];
+    const bounds = objectBounds(object, assetCatalog);
+    const rect = collisionRect(object);
+    const center = rect && object.type === "collision"
+      ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      : { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+    objects.push({
+      id: object.id, typeId: "artwork", position: center,
+      properties: {
+        assetId: "custom-art", sourceAssetId: object.assetId, mediaId: mediaFor(object),
+        displaySize: object.type === "collision"
+          ? { width: rect.width, height: rect.height } : { ...asset.size },
+        order: object.order, alpha: object.type === "collision" ? 0 : 1, rotation: 0
+      }
+    });
+    if (rect) {
+      if (center.x !== rect.x + rect.width / 2 || center.y !== rect.y + rect.height / 2) {
+        fail(`Object ${object.id} has collision offset from its artwork center; Generic Grid cannot export this collision exactly.`);
+      }
+      addCollision(object.id, rect, object.id);
+    }
+  }
+  for (const [index, rect] of (document.playableBoundary
+    ? boundaryCollisionRectangles(document.playableBoundary, document) : []).entries()) {
+    let id = `playable-boundary-${index}`;
+    while (objectIds.has(id)) id += "-x";
+    objectIds.add(id);
+    objects.push({
+      id, typeId: "artwork",
+      position: { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },
+      properties: {
+        assetId: "custom-art", sourceAssetId: "generic-collision",
+        mediaId: mediaFor({ assetId: "generic-collision" }),
+        displaySize: { width: rect.width, height: rect.height }, order: document.objects.length + index,
+        alpha: 0, rotation: 0
+      }
+    });
+    addCollision(id, rect, id);
+  }
+  if (spawns.length < 2) fail("Generic Grid export requires at least two player starts in its active section.");
+  for (const spawn of spawns) {
+    const blocked = collisions.some(collision => {
+      const object = objects.find(candidate => candidate.id === collision.objectId);
+      const { width, height } = collision.shape;
+      const dx = Math.max(Math.abs(spawn.position.x - object.position.x) - width / 2, 0);
+      const dy = Math.max(Math.abs(spawn.position.y - object.position.y) - height / 2, 0);
+      return dx * dx + dy * dy < spawn.radius ** 2;
+    });
+    if (blocked || spawn.position.x < spawn.radius || spawn.position.y < spawn.radius ||
+        spawn.position.x + spawn.radius > document.bounds.width ||
+        spawn.position.y + spawn.radius > document.bounds.height) {
+      fail(`Player start ${spawn.id} is blocked or outside the playable map; move it before exporting.`);
+    }
+  }
+  if (new Set(spawns.map(spawn => `${spawn.position.x},${spawn.position.y}`)).size !== spawns.length) {
+    fail("Generic Grid player starts must occupy distinct positions.");
+  }
+  return {
+    campaign: {
+      schemaVersion: 1, startingLevelId: level.mapId, startingSectionId: section.sectionId,
+      settings: { playerSpeed: 2 },
+      levels: [{
+        id: level.mapId, name: document.name,
+        map: {
+          formatVersion: 1, id: level.mapId, name: document.name, cellSize: 32,
+          sections: [{
+            id: section.sectionId, origin: { x: 0, y: 0 },
+            map: { bounds: { ...document.bounds }, cellSize: 32, objects, collisions, spawns }
+          }]
+        },
+        boundary: { x: 0, y: 0, ...document.bounds },
+        camera: { x: document.bounds.width / 2, y: document.bounds.height / 2, zoom: document.cameraZoom },
+        exits: []
+      }]
+    },
+    media
+  };
+}

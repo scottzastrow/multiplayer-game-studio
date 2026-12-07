@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { register } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -13,6 +15,7 @@ import { ASSET_CATALOG } from "../../games/astraeum-tower/src/catalog.js";
 import { ASTRAEUM_ARTWORK_PROVENANCE } from "../../games/astraeum-tower/src/package-adapter.js";
 import { importedAssetDefinition } from "../project-assets.js";
 import { ASTRAEUM_MODEL } from "../project-identity.js";
+import * as generic from "../../games/generic-grid-v1/src/project.js";
 import { sha256 } from "../asset-import.js";
 
 register("./public-runtime-loader.mjs", import.meta.url);
@@ -206,6 +209,253 @@ try {
   assert.deepEqual(new Uint8Array(await recovered.arrayBuffer()), zipBytes,
     "restoring artwork produces the identical package after failed requests");
   assert.deepEqual(records(), before, "recovery export must not change database records");
+  const jsonRequest = (url, body, method = "POST") => fetch(`${origin}${url}`, {
+    method, headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  });
+  const created = await jsonRequest("/api/projects", {
+    name: "Generic Export Fixture", author: "Fixture author", width: 2048, height: 2048, model: generic.MODEL
+  });
+  assert.equal(created.status, 201, await created.clone().text());
+  const { projectId: genericProjectId, mapId: genericMapId, document: genericDocument } = await created.json();
+  const imported = await jsonRequest(`/api/projects/${genericProjectId}/assets`, {
+    name: "Fixture PNG", category: "prop", author: "Fixture artist", source: "Studio test fixture",
+    filename: "fixture.png", data: artwork.toString("base64")
+  });
+  assert.equal(imported.status, 201, await imported.clone().text());
+  const genericAssetId = `asset-${hash}`;
+  const genericCatalog = {
+    ...generic.ASSET_CATALOG, [genericAssetId]: importedAssetDefinition({
+      name: "Fixture PNG", category: "prop", width: record.width, height: record.height,
+      author: "Fixture artist", source: "Studio test fixture", sha256: hash
+    }, generic.MODEL)
+  };
+  genericDocument.objects.find(object => object.id === "player-start").transform = { x: 256, y: 352 };
+  genericDocument.objects.find(object => object.id === "player-start-2").transform = { x: 480, y: 448 };
+  genericDocument.objects.push(
+    generic.createDesignObject("pixel-lab-art", genericAssetId, { x: 320, y: 352 }, 2, genericCatalog),
+    generic.createDesignObject("solid-block", "generic-block", { x: 416, y: 352 }, 3, genericCatalog),
+    generic.createDesignObject("collision-box", "generic-collision", { x: 320, y: 352 }, 4, genericCatalog),
+    generic.createDesignObject("second-collision-box", "generic-collision", { x: 480, y: 352 }, 5, genericCatalog)
+  );
+  const savedGeneric = await jsonRequest(`/api/projects/${genericProjectId}/maps/${genericMapId}`, {
+    projectId: genericProjectId, model: generic.MODEL, document: genericDocument
+  }, "PUT");
+  assert.equal(savedGeneric.status, 200, await savedGeneric.clone().text());
+  const genericExport = () => jsonRequest(`/api/projects/${genericProjectId}/export-game`, {
+    project: "Generic Export Fixture", version: "1.0.0", author: "Fixture author"
+  });
+  const genericResponse = await genericExport();
+  assert.equal(genericResponse.status, 200, await genericResponse.clone().text());
+  assert.match(genericResponse.headers.get("content-disposition"), /generic-grid-game\.zip/);
+  const genericZipBytes = new Uint8Array(await genericResponse.arrayBuffer());
+  const genericZip = unzipSync(genericZipBytes);
+  const genericManifest = GamePackageManifestSchema.parse(JSON.parse(Buffer.from(genericZip["theme.json"]).toString("utf8")));
+  const genericCampaign = validateGameCampaign(JSON.parse(Buffer.from(genericZip["campaign.json"]).toString("utf8")));
+  assert.deepEqual(genericManifest.gamePackage.adapter, { id: "generic-grid", version: "1.0.0" });
+  assert.equal(genericManifest.gamePackage.sdkVersion, "0.4.0");
+  assert.deepEqual(genericCampaign.settings, { playerSpeed: 2 });
+  const genericMap = genericCampaign.levels[0].map.sections[0].map;
+  assert.equal(genericMap.objects.length, 4);
+  assert.equal(genericMap.spawns.length, 2);
+  assert.deepEqual(genericMap.collisions.map(collision => collision.objectId),
+    ["solid-block", "collision-box", "second-collision-box"]);
+  assert.equal(genericMap.objects.find(object => object.id === "pixel-lab-art").properties.alpha, 1);
+  assert.equal(genericMap.objects.find(object => object.id === "solid-block").properties.alpha, 1);
+  assert.equal(genericMap.objects.find(object => object.id === "collision-box").properties.alpha, 0);
+  const overlaidArt = genericMap.objects.find(object => object.id === "pixel-lab-art");
+  const invisibleBox = genericMap.objects.find(object => object.id === "collision-box");
+  assert.ok(Math.abs(overlaidArt.position.x - invisibleBox.position.x) <
+    (overlaidArt.properties.displaySize.width + invisibleBox.properties.displaySize.width) / 2);
+  assert.ok(Math.abs(overlaidArt.position.y - invisibleBox.position.y) <
+    (overlaidArt.properties.displaySize.height + invisibleBox.properties.displaySize.height) / 2);
+  assert.deepEqual(genericMap.collisions.find(collision => collision.objectId === "collision-box").shape,
+    { type: "rect", width: 32, height: 32 });
+  assert.deepEqual(genericMap.objects.find(object => object.id === "pixel-lab-art").properties.displaySize,
+    { width: record.width, height: record.height });
+  assert.deepEqual(genericMap.objects.find(object => object.id === "pixel-lab-art").position,
+    { x: 320 + record.width / 2, y: 352 + record.height / 2 });
+  const genericMediaId = `imported-${hash.slice(0, 24)}`;
+  assert.deepEqual(Buffer.from(genericZip[genericManifest.assets.required[genericMediaId].path]), artwork);
+  assert.deepEqual(genericManifest.assetProvenance[genericMediaId], {
+    author: "Fixture artist", source: "Studio test fixture", sourceFilename: "fixture.png"
+  });
+  for (const [mediaId, declaration] of Object.entries(genericManifest.assets.required)) {
+    assert.equal(sha256(genericZip[declaration.path]), declaration.sha256, mediaId);
+  }
+  const genericDb = new DatabaseSync(database);
+  try {
+    const extra = generic.createEmptyLevelDocument("extra-generic-level", "Extra");
+    genericDb.prepare("INSERT INTO maps (project_id, map_id, document_json, updated_at, model) VALUES (?, ?, ?, ?, ?)")
+      .run(genericProjectId, extra.id, JSON.stringify(extra), "2026-01-02", generic.MODEL);
+    const unsupported = await genericExport();
+    assert.equal(unsupported.status, 400);
+    assert.match((await unsupported.json()).error, /exactly one active level/);
+    genericDb.prepare("DELETE FROM maps WHERE project_id = ? AND map_id = ?").run(genericProjectId, extra.id);
+  } finally {
+    genericDb.close();
+  }
+  assert.equal((await genericExport()).status, 200);
+  const sectionState = await fetch(`${origin}/api/projects/${genericProjectId}/levels/${genericMapId}/sections`);
+  assert.equal(sectionState.status, 200);
+  const { revision: sectionRevision } = await sectionState.json();
+  const secondSection = await jsonRequest(`/api/projects/${genericProjectId}/levels/${genericMapId}/sections`, {
+    gridX: 1, gridY: 0, revision: sectionRevision
+  });
+  assert.equal(secondSection.status, 201, await secondSection.clone().text());
+  const unsupportedSections = await genericExport();
+  assert.equal(unsupportedSections.status, 400);
+  assert.match((await unsupportedSections.json()).error, /exactly one active section/);
+  if (process.env.STUDIO_ENGINE_CHECKOUT) {
+    const engine = resolve(process.env.STUDIO_ENGINE_CHECKOUT);
+    const enginePort = await freePort();
+    const engineOrigin = `http://127.0.0.1:${enginePort}`;
+    const engineStorage = await mkdtemp(join(tmpdir(), "studio-grid-engine-"));
+    const engineDatabase = join(engineStorage, "engine.sqlite");
+    const engineService = spawn(process.execPath, ["--import", "tsx", join(engine, "apps/server/src/main.ts")], {
+      cwd: engine,
+      env: { ...process.env, NODE_ENV: "test", HOST: "127.0.0.1", PORT: String(enginePort),
+        PUBLIC_ORIGIN: engineOrigin, DATABASE_PATH: engineDatabase },
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    let engineOutput = "";
+    engineService.stdout.on("data", chunk => { engineOutput += chunk; });
+    engineService.stderr.on("data", chunk => { engineOutput += chunk; });
+    try {
+      let online = false;
+      for (let attempt = 0; attempt < 150; attempt++) {
+        if (engineService.exitCode !== null || engineService.signalCode !== null) {
+          throw new Error(`Local Engine exited:\n${engineOutput}`);
+        }
+        try {
+          await fetch(`${engineOrigin}/api/v1/auth/register`);
+          online = true;
+          break;
+        } catch (error) {
+          if (!(error instanceof TypeError)) throw error;
+        }
+        await delay(100);
+      }
+      assert.ok(online, `Local Engine did not start:\n${engineOutput}`);
+      const enginePost = (url, body, cookie) => fetch(`${engineOrigin}${url}`, {
+        method: "POST",
+        headers: { origin: engineOrigin, "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+        body: JSON.stringify(body)
+      });
+      const users = [];
+      for (const username of ["StudioGridHost", "StudioGridGuest"]) {
+        const password = "test-only password with sufficient length";
+        const registered = await enginePost("/api/v1/auth/register",
+          { username, password, controlMode: "keyboard-mouse" });
+        assert.equal(registered.status, 201, await registered.clone().text());
+        const login = await enginePost("/api/v1/auth/login", { username, password });
+        assert.equal(login.status, 200, await login.clone().text());
+        users.push({ cookie: login.headers.get("set-cookie").split(";", 1)[0] });
+      }
+      const uploaded = await fetch(`${engineOrigin}/api/v1/games/upload`, {
+        method: "POST",
+        headers: { origin: engineOrigin, "content-type": "application/zip", cookie: users[0].cookie },
+        body: genericZipBytes
+      });
+      assert.equal(uploaded.status, 201, await uploaded.clone().text());
+      const { theme: installed } = await uploaded.json();
+      const downloaded = await fetch(`${engineOrigin}/api/v1/themes/generic-grid/1.0.0/assets/${genericMediaId}?digest=${installed.digest}`, {
+        headers: { cookie: users[0].cookie }
+      });
+      assert.equal(downloaded.status, 200, await downloaded.clone().text());
+      assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), artwork);
+      const createdMatch = await enginePost("/api/v1/sessions", {
+        settings: {
+          maxPlayers: 2, maxSpectators: 8, initialNpcsPerPlayer: 10,
+          npcPopulationGrowthPercent: 20, baseNpcHealth: 100, npcHealthGrowthPercent: 10,
+          respawnDelaySeconds: 5, maxLevels: 5, themeRevision: "generic-grid@1.0.0"
+        }
+      }, users[0].cookie);
+      assert.equal(createdMatch.status, 201, await createdMatch.clone().text());
+      const matchId = (await createdMatch.json()).session.id;
+      const joined = await enginePost(`/api/v1/sessions/${matchId}/join`, {}, users[1].cookie);
+      assert.equal(joined.status, 200, await joined.clone().text());
+      const started = await enginePost(`/api/v1/sessions/${matchId}/start`, { expectedRevision: 0 }, users[0].cookie);
+      assert.equal(started.status, 200, await started.clone().text());
+      const { WebSocket } = createRequire(join(engine, "package.json"))("ws");
+      const socket = new WebSocket(`${engineOrigin.replace("http", "ws")}/ws?sessionId=${matchId}`, {
+        headers: { origin: engineOrigin, cookie: users[0].cookie }
+      });
+      try {
+        await new Promise((ok, reject) => {
+          socket.once("open", ok);
+          socket.once("error", reject);
+        });
+        const snapshotWhere = (connection, predicate) => new Promise((ok, reject) => {
+          const timeout = setTimeout(() => {
+            connection.off("message", onMessage);
+            reject(new Error("Timed out waiting for an Engine match snapshot."));
+          }, 8000);
+          const onMessage = bytes => {
+            const message = JSON.parse(bytes.toString("utf8"));
+            if (message.type === "server.error") {
+              clearTimeout(timeout);
+              connection.off("message", onMessage);
+              reject(new Error(JSON.stringify(message.payload)));
+            } else if (message.type === "server.snapshot" && predicate(message)) {
+              clearTimeout(timeout);
+              connection.off("message", onMessage);
+              ok(message);
+            }
+          };
+          connection.on("message", onMessage);
+        });
+        const initial = await snapshotWhere(socket, message => message.payload.players?.length === 2);
+        assert.deepEqual(initial.payload.players.map(player => player.position), [
+          { x: 272, y: 376 }, { x: 496, y: 472 }
+        ]);
+        assert.ok(initial.payload.astraeum.map.objects.some(object =>
+          object.assetId === "custom-art" && object.mediaId === genericMediaId));
+        assert.equal(initial.payload.astraeum.map.objects.find(object => object.id === "pixel-lab-art").alpha, 1);
+        assert.equal(initial.payload.astraeum.map.objects.find(object => object.id === "collision-box").alpha, 0);
+        assert.equal(initial.payload.astraeum.map.objects.find(object => object.id === "solid-block").alpha, 1);
+        socket.send(JSON.stringify({
+          v: 1, type: "client.input",
+          payload: { sequence: 0, action: { type: "move", moveX: 1, moveY: 0 } }
+        }));
+        const moved = await snapshotWhere(socket, message => message.tick >= initial.tick + 65);
+        const host = moved.payload.players.find(player => player.position.y === initial.payload.players[0].position.y);
+        assert.ok(host.position.x > 272, "The host should move toward the star.");
+        assert.ok(host.position.x <= 316,
+          `The invisible collision box over the star should stop the moving player; position ${JSON.stringify(host.position)}, ` +
+          `collisions ${JSON.stringify(genericMap.collisions)}.`);
+        const guestSocket = new WebSocket(`${engineOrigin.replace("http", "ws")}/ws?sessionId=${matchId}`, {
+          headers: { origin: engineOrigin, cookie: users[1].cookie }
+        });
+        try {
+          await new Promise((ok, reject) => {
+            guestSocket.once("open", ok);
+            guestSocket.once("error", reject);
+          });
+          const guestInitial = await snapshotWhere(guestSocket, message => message.payload.players?.length === 2);
+          guestSocket.send(JSON.stringify({
+            v: 1, type: "client.input",
+            payload: { sequence: 0, action: { type: "move", moveX: 0, moveY: -1 } }
+          }));
+          const guestMoved = await snapshotWhere(guestSocket, message => message.tick >= guestInitial.tick + 65);
+          const guest = guestMoved.payload.players.find(player => player.position.x === 496);
+          assert.ok(guest.position.y < 472 && guest.position.y >= 388,
+            `The authored collision box should stop the second player; position ${JSON.stringify(guest.position)}.`);
+        } finally {
+          guestSocket.close();
+        }
+        console.log("Local Engine: regular-user upload, PNG asset/snapshot, two spawns and blocked movement passed.");
+      } finally {
+        socket.close();
+      }
+    } finally {
+      if (engineService.exitCode === null && engineService.signalCode === null) {
+        const exited = once(engineService, "exit");
+        engineService.kill("SIGTERM");
+        await exited;
+      }
+      await rm(engineStorage, { recursive: true, force: true });
+    }
+  }
   for (const [brightness, version] of [[0.2, "1.0.2"], [0.4, "1.0.3"]]) {
     const databaseWriter = new DatabaseSync(database);
     try {
