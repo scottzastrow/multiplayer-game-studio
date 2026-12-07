@@ -34,21 +34,28 @@ not an assumed Engine repository commit. This checkout has no Engine source
 history. Update status and commit references only after the work is actually
 reviewed, versioned, migrated, or committed.
 
-## Complete-game ZIP: Astraeum export available; saved campaign needs an exit
+## Complete-game ZIP: Astraeum and Generic Grid export
 
 The selected kit is 0.6.0, Engine revision
 `0a721fbe79d9fce52ef4261314b8b835d17c6d45`, archive SHA-256
 `c857054424151bffb450ffc292274abe8f25ce162dee87ff0e4a4bbe21835963`.
 Its public package contract includes the registered Astraeum adapter and
 campaign validation. Studio's **Export Game** action is implemented for
-Astraeum Floor only. It exports a saved snapshot, requests a confirmed game
+Astraeum Floor and eligible Generic Grid projects. It exports a saved snapshot, requests a confirmed game
 name, package version and author, offers Save then export or Cancel for a dirty draft, reads
 the database snapshot transactionally, validates explicit exits and safe
 starts, verifies declared artwork hashes, and emits the public package ZIP.
 The name does not change the stable `astraeum` package ID. The version updates
 the manifest revision and its settings references, not the registered adapter,
-module or skin versions. It does not package JavaScript or publish to a server.
-Generic Grid remains unsupported.
+module or skin versions. It does not package JavaScript or publish to a server. Generic Grid uses the
+same dialog, saved-project endpoint and ZIP builder. The selected 0.6.0 kit's
+verified public package exports game-package SDK **0.4.0** (its npm Theme SDK
+package version is 0.3.0); no kit upgrade was needed. Generic Grid exports
+one active level and section, `{ "playerSpeed": 2 }`, no exits, placed artwork
+and generated built-in PNGs with hashes/attribution, two safe player starts and
+object-linked rectangle collisions. Extra active levels/sections are rejected.
+The Generic Grid adapter, module and skin require the updated local Engine;
+the kit's schema alone does not register server gameplay.
 
 The manifest carries author, source and original filename for each
 declared artwork; invalid or conflicting attribution blocks export. Export
@@ -71,6 +78,13 @@ missing/incomplete/unreachable exit diagnostics.
 with a synthetic SQLite campaign and imported artwork in disposable storage. It
 checks the manifest, exact media, unchanged database records, missing artwork,
 hash mismatch and recovery. This is not an Engine import or multiplayer test.
+With `STUDIO_ENGINE_CHECKOUT` pointing to the updated local Engine,
+`npm run studio:game-export-endpoint:test` also creates/imports/saves/exports
+Generic Grid in disposable Studio storage, uploads that ZIP as a regular user
+to a disposable Engine service, starts a two-player session, checks downloaded
+PNG bytes and realtime artwork/spawn snapshots, and drives each player into
+an authored blocker. This is local Engine acceptance, not browser rendering,
+deployment, or evidence that the Engine's uncommitted changes are shipped.
 
 A disposable copy of the saved Astraeum database reached the actual export
 endpoint and returned HTTP 400: active Level2

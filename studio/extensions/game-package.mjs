@@ -23,6 +23,15 @@ const registrations = Object.freeze({
       rendererId: "astraeum-tower-skin", version: "1.0.0",
       acceptedModuleId: "astraeum-tower", stateSchemaVersion: 1
     }
+  },
+  "generic-grid-v1": {
+    adapterId: "generic-grid",
+    error: "Generic Grid requires the Engine's registered generic-grid module and generic-grid-skin 1.0.0 (state schema 1).",
+    module: { id: "generic-grid", version: "1.0.0", stateSchemaVersion: 1 },
+    skin: {
+      rendererId: "generic-grid-skin", version: "1.0.0",
+      acceptedModuleId: "generic-grid", stateSchemaVersion: 1
+    }
   }
 });
 const mediaExtensions = new Set([".png", ".jpg", ".jpeg", ".webp", ".woff2", ".ogg", ".mp3", ".wav"]);
@@ -58,6 +67,9 @@ export function buildGamePackage({ model, theme, campaign: input, media }) {
   const registration = registrations[model];
   if (!registration) {
     throw new TypeError(`No Engine campaign adapter registered for Studio model "${model}".`);
+  }
+  if (model === "generic-grid-v1" && GAME_PACKAGE_SDK_VERSION !== "0.4.0") {
+    throw new TypeError("Generic Grid export requires game-package SDK 0.4.0 in the selected Engine kit.");
   }
   if (input?.levels?.some?.(level => level.lighting) && GAME_PACKAGE_SDK_VERSION === "0.3.0") {
     throw new TypeError("Exporting level lighting requires an Engine kit with game-package SDK 0.4.0 or newer.");

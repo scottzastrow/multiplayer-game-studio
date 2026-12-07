@@ -2668,6 +2668,16 @@ without authorization. Distinguish **uncommitted** work in the working tree,
 
 ### Compatibility and Git provenance
 
+Generic Grid export in this working tree reuses kit 0.6.0's verified
+game-package SDK 0.4.0 and requires the separate updated local Engine's
+registered generic-grid adapter/module/skin for server upload and match play.
+`STUDIO_ENGINE_CHECKOUT=<local Engine path> npm run studio:game-export-endpoint:test`
+exercises a disposable regular-user upload and two-player blocker snapshots.
+The local Engine has uncommitted changes: this is not a released kit update,
+shipped Engine support, browser rendering acceptance, or deployment. Studio
+exporter changes are developed on `feat/generic-grid-game-export`; a Studio
+pull request does not ship Engine support.
+
 `engine\developer-kit.lock.json` is the authoritative selected-kit receipt.
 The selected kit 0.6.0 uses Theme SDK 0.3.0 and Protocol/Local Preview 0.1.0
 at Engine `0a721fbe79d9fce52ef4261314b8b835d17c6d45` (source state

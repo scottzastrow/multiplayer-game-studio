@@ -14,6 +14,9 @@ const {
   await import("@multiplayer-game/theme-sdk/package");
 const { buildGamePackage, packageAssetProvenance } = await import("../extensions/game-package.mjs");
 const tower = await import("../../games/astraeum-tower/src/project.js");
+const generic = await import("../../games/generic-grid-v1/src/project.js");
+const { createGenericCampaign, createGenericPackageTheme } =
+  await import("../../games/generic-grid-v1/src/package-adapter.js");
 const { countSectionExportObjects } = await import("../../games/astraeum-tower/src/export-capacity.js");
 const { createGridRectangleBoundary } = await import("../playable-boundaries.js");
 const { createConnectedPreview } = await import("../extensions/connected-play.js");
@@ -54,9 +57,81 @@ assert.deepEqual(campaignStartingMap(exportedCampaign), campaignStartingMap(camp
 assert.deepEqual(buildGamePackage(input).bytes, bytes);
 assert.deepEqual(theme, readJson(files["theme.json"]));
 
-for (const model of ["generic-grid-v1", "sample-grid-runner"]) {
+for (const model of ["sample-grid-runner"]) {
   assert.throws(() => buildGamePackage({ ...input, model }), /No Engine campaign adapter/);
 }
+assert.equal(GAME_PACKAGE_SDK_VERSION, "0.4.0", "The pinned kit must support Generic Grid's game-package SDK");
+const genericDocument = generic.createDocument("generic-test-level", "Generic Test");
+const genericImportedHash = "a".repeat(64);
+const genericImportedId = `asset-${genericImportedHash}`;
+const importedRow = {
+  asset_id: genericImportedId, sha256: genericImportedHash, import_id: "pixel-lab-import",
+  width: 48, height: 24, import_name: "Fixture PNG", category: "prop",
+  author: "Fixture artist", source: "Studio test fixture", source_filename: "fixture.png"
+};
+const genericCatalog = {
+  ...generic.ASSET_CATALOG, [genericImportedId]: importedAssetDefinition({
+    name: "Fixture PNG", category: "prop", width: 48, height: 24,
+    author: "Fixture artist", source: "Studio test fixture", sha256: genericImportedHash, importId: "pixel-lab-import"
+  }, generic.MODEL)
+};
+genericDocument.objects.push(
+  generic.createDesignObject("painted-art", genericImportedId, { x: 320, y: 352 }, 5, genericCatalog),
+  generic.createDesignObject("solid-block", "generic-block", { x: 416, y: 352 }, 6, genericCatalog),
+  generic.createDesignObject("authored-box", "generic-collision", { x: 480, y: 352 }, 7, genericCatalog)
+);
+const genericSnapshot = {
+  model: generic.MODEL, startingMapId: genericDocument.id,
+  levels: [{
+    mapId: genericDocument.id, model: generic.MODEL,
+    sections: [{ sectionId: "generic-section", mapId: genericDocument.id,
+      gridX: 0, gridY: 0, document: genericDocument }], archivedSections: []
+  }]
+};
+const genericOutput = createGenericCampaign(genericSnapshot, genericCatalog, [importedRow]);
+const genericMap = genericOutput.campaign.levels[0].map.sections[0].map;
+assert.equal(genericMap.objects.length, 3);
+assert.deepEqual(genericMap.objects.find(object => object.id === "painted-art").position, { x: 344, y: 364 });
+assert.deepEqual(genericMap.objects.find(object => object.id === "painted-art").properties.displaySize, { width: 48, height: 24 });
+assert.equal(genericMap.objects.find(object => object.id === "painted-art").properties.alpha, 1);
+assert.deepEqual(genericMap.objects.find(object => object.id === "solid-block").position, { x: 432, y: 368 });
+assert.equal(genericMap.objects.find(object => object.id === "solid-block").properties.alpha, 1);
+assert.equal(genericMap.objects.find(object => object.id === "authored-box").properties.alpha, 0);
+assert.equal(genericMap.collisions.length, 2);
+assert.deepEqual(genericMap.collisions.map(collision => collision.objectId), ["solid-block", "authored-box"]);
+assert.deepEqual(genericMap.collisions.find(collision => collision.objectId === "authored-box").shape,
+  { type: "rect", width: 32, height: 32 });
+assert.equal(genericMap.spawns.length, 2);
+assert.deepEqual(genericOutput.campaign.settings, { playerSpeed: 2 });
+const genericRequired = {};
+const genericBytes = new Map();
+for (const descriptor of genericOutput.media.values()) {
+  const path = `art/${descriptor.mediaId}.png`;
+  const bytes = descriptor.bytes ?? files["art/logo.png"];
+  genericBytes.set(path, bytes);
+  genericRequired[descriptor.mediaId] = { path, sha256: calculateThemeAssetHash(bytes) };
+}
+const genericTheme = createGenericPackageTheme({
+  project: "Generic Test", version: "1.0.0", author: "Fixture author",
+  assets: { required: genericRequired, optional: {} },
+  assetProvenance: packageAssetProvenance(genericOutput.media.values())
+});
+const genericPackage = buildGamePackage({
+  model: generic.MODEL, theme: genericTheme, campaign: genericOutput.campaign, media: genericBytes
+});
+assert.equal(genericPackage.manifest.gamePackage.sdkVersion, "0.4.0");
+assert.equal(genericPackage.manifest.gamePackage.adapter.id, "generic-grid");
+const packagedGenericCampaign = validateGameCampaign(readJson(unzipSync(genericPackage.bytes)["campaign.json"]));
+assert.deepEqual(packagedGenericCampaign, genericOutput.campaign);
+const packagedGenericMap = packagedGenericCampaign.levels[0].map.sections[0].map;
+assert.equal(packagedGenericMap.objects.find(object => object.id === "authored-box").properties.alpha, 0);
+assert.deepEqual(packagedGenericMap.collisions.find(collision => collision.objectId === "authored-box").shape,
+  { type: "rect", width: 32, height: 32 });
+assert.throws(() => createGenericCampaign({ ...genericSnapshot, levels: [...genericSnapshot.levels, genericSnapshot.levels[0]] },
+  genericCatalog, [importedRow]), /exactly one active level/);
+assert.throws(() => createGenericCampaign({ ...genericSnapshot, levels: [{
+  ...genericSnapshot.levels[0], sections: [...genericSnapshot.levels[0].sections, genericSnapshot.levels[0].sections[0]]
+}] }, genericCatalog, [importedRow]), /exactly one active section/);
 assert.throws(() => buildGamePackage({ ...input, theme: {
   ...theme, module: { ...theme.module, id: "astraeum" }, skin: { ...theme.skin, acceptedModuleId: "astraeum" }
 } }),

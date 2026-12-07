@@ -18,5 +18,16 @@ world. Existing saved maps retain their own validated dimensions.
 Gameplay camera zoom is saved with each level, defaults to 1.0, and remains
 independent of the editor viewport.
 The map is not written into the generated directory: SQLite is authoritative.
-The `assets/` directory is reserved for the following asset-import milestone;
-only the built-in primitive catalog is currently available.
+Imported PNG assets are stored under the saved project's `assets/` directory;
+the shared starter code retains the built-in primitive catalog.
+
+`src/package-adapter.js` exports a saved, single-level/single-section Generic
+Grid design through Studio's Export Game ZIP workflow. The selected kit 0.6.0
+contains game-package SDK 0.4.0; the package uses Engine's registered
+`generic-grid@1.0.0` module/adapter and `generic-grid-skin@1.0.0` skin.
+Placed PNGs keep their saved image bytes, sizes and attribution; built-in
+shapes become generated PNGs with Studio provenance. Collision boxes and
+playable-boundary blockers keep their object-linked rectangle collisions but
+render with zero opacity; Solid blocks retain their visible artwork and
+collisions. Other active levels or
+sections are rejected rather than ignored. Export does not deploy the game.

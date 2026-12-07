@@ -112,7 +112,8 @@ It includes generated collision and blocked-area objects, turns amber at 90%,
 and red above the limit. Screen readers can access the count and status. The
 count updates with edits and Undo/Redo; it does not guarantee that other export validation, including
 the combined level-wide object limit, will pass.
-For Generic Grid, the meter counts authored objects in the selected section against the 4,000-object Studio limit.
+Generic Grid export is limited to one active level and section. Its Build
+Capacity meter shows the selected section's authored object count.
 
 ## Assets
 
@@ -412,10 +413,10 @@ substituted DOM/Canvas I/O is not native-browser visual acceptance.
 | Automatic Astraeum progression and exact Stop restoration | Focused disposable real-runtime/registered-input fixtures passed; native-browser acceptance not established |
 | Connected native-browser acceptance | Still open; recorded startup attempts blocked at **Opening Floor 1...**. Do not relaunch loops or call this passed |
 | Arbitrary source-game ZIP adaptation | Assistant-guided inspection/extraction/porting, not an implemented universal importer |
-| Complete-game export | Export Game is available for a saved Astraeum campaign with the selected 0.6.0 kit. Enter **Game Name**, **Version** (for example `1.0.1`) and **Author**; the package ID stays `astraeum`, and individual artwork credits are preserved. Save and export or Cancel when the draft is dirty. A disposable copy of the saved campaign was rejected because active Level2 has no authored exit to Level3; level-list ordering is not the cause. Add the intended explicit rune destination in the Inspector and Save. No saved-campaign ZIP has been produced; see the [Engine handoff](docs/GAME-EXPORT-HANDOFF.md) |
+| Complete-game export | Export Game is available for saved Astraeum campaigns and Generic Grid projects with exactly one active level and section. Enter **Game Name**, **Version** (for example `1.0.1`) and **Author**; package IDs remain `astraeum` and `generic-grid`, respectively, and individual artwork credits are preserved. Save and export or Cancel when the draft is dirty. Generic Grid exports placed artwork, built-in shapes, both player starts and authored blockers with no exits; extra active content produces an actionable error in the dialog. A disposable copy of the saved Astraeum campaign was rejected because active Level2 has no authored exit to Level3; add the intended explicit rune destination in the Inspector and Save. No saved Astraeum ZIP has been produced; see the [Engine handoff](docs/GAME-EXPORT-HANDOFF.md) |
 | Export reports no safe reserved start | Provide a second safe floor cell within the playable boundary. For the campaign's starting level, the selected kit requires that cell in the same section as Aries; later levels can use another active section. |
 | Export reports an unsupported object collision | The selected kit cannot represent the exact small optional collision on barrels, crates, pots or chests. The error identifies the level, section and object; change or disable its collision before exporting. Studio does not silently resize it. |
-| Server upload / deployment | No Studio upload/publish workflow or verified Astraeum server installation; theme-package support in Engine is not evidence this game can upload |
+| Server upload / deployment | No Studio upload/publish workflow or verified Astraeum server installation. A disposable Generic Grid ZIP was uploaded by a regular user to an updated local Engine; no deployment was performed |
 | Multiplayer / online play | No established Astraeum multiplayer, authoritative-server, online lobby or collaborative editing support. Local preview proves none of these |
 | Configurable match rules | No Studio match-rule authoring or Tower consumption of generic protocol defaults; Player Settings is controls/camera, not rounds, teams, wins or lobby settings |
 | Other gameplay/tooling | Astraeum's source-backed pickups and chest loot are implemented game-specifically; imported animation/AI, player death/respawn, other enemies, spells, crafting/shops, procedural generation, audio authoring, shared gameplay libraries and PixelLab API integration remain unfinished here |

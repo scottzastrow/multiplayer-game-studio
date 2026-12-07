@@ -1,7 +1,8 @@
 # Multiplayer Game Studio
 
 Local browser authoring for Anh's game: edit saved designs, import artwork,
-try single-player Play/Stop, and export saved Astraeum campaigns using the
+try single-player Play/Stop, and export saved Astraeum campaigns or eligible
+one-level, one-section Generic Grid games using the
 selected public Engine APIs.
 This is **not** a multiplayer server, universal source-game importer, or
 complete-game publishing pipeline.
@@ -139,8 +140,11 @@ Preserve drafts before source edits that Vite may reload, too.
 End an owned preview with Ctrl+C. Port overrides and restart safety are in
 the [setup guide](studio/docs/DEVELOPMENT.md#1-fresh-machine-setup).
 
-**Export status:** the local implementation exports saved Astraeum
-campaigns, not executable game code. A prior endpoint test using a disposable
+**Export status:** the local implementation exports saved Astraeum campaigns
+and eligible one-level/one-section Generic Grid games, not executable game
+code. Generic Grid export uses the selected kit's game-package SDK 0.4.0
+and an updated local Engine for server import; it is not deployed.
+A prior endpoint test using a disposable
 copy rejected the saved campaign: Level 2 has no authored exit to Level 3.
 Explicit rune destinations, not level-list order, determine progression.
 The intended destination must be authored and saved deliberately; no saved

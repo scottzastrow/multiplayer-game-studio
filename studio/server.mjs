@@ -27,6 +27,9 @@ import {
   createAstraeumPackageTheme,
   orderAstraeumCampaignLevels
 } from "../games/astraeum-tower/src/package-adapter.js";
+import {
+  createGenericCampaign, createGenericPackageTheme
+} from "../games/generic-grid-v1/src/package-adapter.js";
 
 register("./scripts/public-runtime-loader.mjs", import.meta.url);
 const { buildGamePackage, packageAssetProvenance } = await import("./extensions/game-package.mjs");
@@ -489,6 +492,8 @@ function openWorkspace(databasePath, gamesDirectory) {
         throw new TypeError(`Built-in artwork path escaped its source directory: ${descriptor.file}.`);
       }
       expectedHash = source.sha256;
+    } else if (descriptor.kind === "generated") {
+      return descriptor.bytes;
     } else if (descriptor.kind === "imported") {
       const row = importedById.get(descriptor.assetId);
       if (!row) throw new TypeError(`Imported package artwork ${descriptor.assetId} is missing from the saved project.`);
@@ -536,7 +541,7 @@ function openWorkspace(databasePath, gamesDirectory) {
     return bytes;
   }
 
-  function createSavedAstraeumPackage(projectId, input) {
+  function createSavedGamePackage(projectId, input) {
     const project = requiredExportCredit(input?.project, "Project", "project");
     const author = requiredExportCredit(input?.author, "Author", "author");
     if (project.length > 64) throw new TypeError("Game Name must be at most 64 characters.");
@@ -554,14 +559,16 @@ function openWorkspace(databasePath, gamesDirectory) {
     try {
       if (!projectExists(projectId)) levelError("Game not found.", 404);
       const listing = levelList(projectId);
+      const savedProject = database.prepare("SELECT model FROM projects WHERE project_id = ?").get(projectId);
+      const model = savedProject?.model === generic.MODEL ? generic.MODEL : ASTRAEUM_MODEL;
       const active = listing.levels.filter(level => !level.deletedAt);
       if (!active.length) throw new TypeError("The saved campaign has no active levels to export.");
       for (const level of active) {
         if (!level.supported) {
           throw new TypeError(`Level ${level.mapId} cannot be exported: ${level.reason}`);
         }
-        if (level.model !== ASTRAEUM_MODEL) {
-          throw new TypeError(`Level ${level.mapId} uses ${level.model ?? "an unassigned model"}; all active campaign levels must use Astraeum Floor.`);
+        if (level.model !== model) {
+          throw new TypeError(`Level ${level.mapId} uses ${level.model ?? "an unassigned model"}; all active campaign levels must use ${model}.`);
         }
       }
       const start = active.find(level => level.mapId === listing.startingMapId);
@@ -576,14 +583,15 @@ function openWorkspace(databasePath, gamesDirectory) {
         };
       });
       const snapshot = {
-        model: ASTRAEUM_MODEL,
+        model,
         startingMapId: start.mapId,
-        levels: orderAstraeumCampaignLevels({ model: ASTRAEUM_MODEL, startingMapId: start.mapId, levels })
+        levels: model === generic.MODEL ? levels :
+          orderAstraeumCampaignLevels({ model, startingMapId: start.mapId, levels })
       };
       const importedRows = projectAssetRows.all(projectId);
-      const { campaign, media: mediaSources } = createAstraeumCampaign(
-        snapshot, assetCatalogFor(projectId, ASTRAEUM_MODEL), importedRows
-      );
+      const { campaign, media: mediaSources } = model === generic.MODEL
+        ? createGenericCampaign(snapshot, assetCatalogFor(projectId, model), importedRows)
+        : createAstraeumCampaign(snapshot, assetCatalogFor(projectId, model), importedRows);
       const importedById = new Map(importedRows.map(row => [row.asset_id, row]));
       const media = new Map();
       const required = {};
@@ -597,17 +605,18 @@ function openWorkspace(databasePath, gamesDirectory) {
           sha256: sha256(bytes)
         };
       }
-      const theme = createAstraeumPackageTheme({
+      const createTheme = model === generic.MODEL ? createGenericPackageTheme : createAstraeumPackageTheme;
+      const theme = createTheme({
         project, author, course, version: version.trim(),
         assets: { required, optional: {} },
         assetProvenance: packageAssetProvenance(mediaSources.values())
       });
       let result;
       try {
-        result = buildGamePackage({ model: ASTRAEUM_MODEL, theme, campaign, media });
+        result = buildGamePackage({ model, theme, campaign, media });
       } catch (error) {
         if (error?.name === "ZodError") {
-          throw new TypeError(`The saved Astraeum campaign is not valid for the Engine package contract: ${error.message}`);
+          throw new TypeError(`The saved ${model} campaign is not valid for the Engine package contract: ${error.message}`);
         }
         throw error;
       }
@@ -1342,11 +1351,13 @@ function openWorkspace(databasePath, gamesDirectory) {
           send(response, 405, { error: "Method not allowed." });
           return;
         }
-        const { bytes } = createSavedAstraeumPackage(projectId, await readJson(request, 1_000_000));
+        const model = database.prepare("SELECT model FROM projects WHERE project_id = ?").get(projectId)?.model;
+        const { bytes } = createSavedGamePackage(projectId, await readJson(request, 1_000_000));
+        const filename = model === generic.MODEL ? "generic-grid-game.zip" : "astraeum-game.zip";
         response.writeHead(200, {
           "content-type": "application/zip",
           "content-length": bytes.length,
-          "content-disposition": 'attachment; filename="astraeum-game.zip"',
+          "content-disposition": `attachment; filename="${filename}"`,
           "cache-control": "no-store",
           "x-content-type-options": "nosniff"
         });
