@@ -25,10 +25,11 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 286px;align-items:start;ma
 .workspace{min-width:0}
 .stage{background:#0b0a1d;line-height:0;overflow:hidden;border-radius:8px;border:1px solid #43415a;margin:14px 0 9px}
 canvas{width:100%;aspect-ratio:16/9;outline:none;touch-action:none;cursor:crosshair}
+canvas:focus-visible{outline:3px solid var(--gold);outline-offset:-4px}
 canvas[data-playing]{cursor:default}
 .caption{font-variant-numeric:tabular-nums}
-#error{color:#ffa099;margin:6px 0}
-#error:empty{display:none}
+#request-error,#error{color:#ffa099;margin:6px 0}
+#request-error:empty,#error:empty{display:none}
 .guide{gap:14px 30px;margin:20px 0 14px;padding-top:17px;border-top:1px solid var(--line);color:#cbccdc;font-size:13px}
 .aries{color:#ff966e}.leo{color:var(--gold)}
 strong{margin-right:8px}

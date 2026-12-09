@@ -49,6 +49,7 @@
       </div>
       <div class="stage"><canvas tabindex="0" width="960" height="540" aria-label="Dragon arena. Select a ledge or rider to edit its location."></canvas></div>
       <div class="caption"><span id="hint"></span><span>960 × 540</span></div>
+      <p id="request-error" role="alert"></p>
       <p id="error" role="alert"></p>
       <div class="guide">
         <div><strong class="aries">P1 &nbsp; Aries</strong> <kbd>A</kbd> <kbd>D</kbd> move &nbsp; <kbd>W</kbd> or <kbd>Space</kbd> flap</div>
@@ -65,7 +66,7 @@
         </div>
       </fieldset>
       <p class="byline">Original game and artwork by Anh Nguyen &nbsp; · &nbsp; SEIS 606</p>
-      <dialog id="art-dialog">
+      <dialog id="art-dialog" aria-labelledby="replace-title">
         <form id="art-form">
           <h2 id="replace-title">Replace artwork</h2>
           <p id="dimensions"></p>

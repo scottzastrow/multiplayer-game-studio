@@ -5,7 +5,7 @@ export async function loadArt(assets) {
   return Object.fromEntries(await Promise.all(ART.map(async id=>[id,await assets.image(id)])));
 }
 
-export function controls(send,localPair=false) {
+export function controls(send,localPair=false,target=window) {
   const sets=localPair ? [[["KeyA"],["KeyD"],["KeyW","Space"]],[["ArrowLeft"],["ArrowRight"],["ArrowUp"]]]
     : [[["KeyA","ArrowLeft"],["KeyD","ArrowRight"],["KeyW","Space","ArrowUp"]]];
   const keys=new Set();
@@ -15,17 +15,22 @@ export function controls(send,localPair=false) {
   }
   function change(event) {
     const i=sets.findIndex(set=>set.some(group=>group.includes(event.code)));
-    if(i<0||event.metaKey||event.ctrlKey||event.altKey)return;
-    event.preventDefault();
-    if(event.repeat)return;
-    if(event.type==="keydown")keys.add(event.code);else keys.delete(event.code);
+    if(i<0)return;
+    if(event.type==="keydown"){
+      if(event.metaKey||event.ctrlKey||event.altKey)return;
+      event.preventDefault();
+      if(event.repeat)return;
+      keys.add(event.code);
+    }else if(!keys.delete(event.code)){
+      return;
+    }
     dispatch(i);
   }
   function clear(){keys.clear();sets.forEach((_,i)=>dispatch(i));}
-  window.addEventListener("keydown",change);
-  window.addEventListener("keyup",change);
-  window.addEventListener("blur",clear);
-  return ()=>{window.removeEventListener("keydown",change);window.removeEventListener("keyup",change);window.removeEventListener("blur",clear);};
+  target.addEventListener("keydown",change);
+  target.addEventListener("keyup",change);
+  target.addEventListener("blur",clear);
+  return ()=>{target.removeEventListener("keydown",change);target.removeEventListener("keyup",change);target.removeEventListener("blur",clear);};
 }
 
 export const flightSkin = {

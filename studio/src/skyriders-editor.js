@@ -252,11 +252,17 @@ async function load(record,reset=true){
   if(record.id)url.searchParams.set("id",record.id);else url.searchParams.delete("id");
   history.replaceState(null,"",url);
 }
-async function run(work){
+async function run(work,{preview=false}={}){
   if(busy||drag)return;
   busy=true;refresh();
+  // Selection, validation and local Play must preserve a failed save or export.
   let failure;
-  try{await work();}catch(e){failure=e;}finally{busy=false;refresh();if(failure)err(failure);}
+  try{await work();}catch(e){failure=e;}finally{
+    busy=false;
+    refresh();
+    if(!preview)$("request-error").textContent=failure?.message??"";
+    else if(failure)err(failure);
+  }
 }
 $("project").onchange=e=>{
   const id=e.target.value;
@@ -327,7 +333,7 @@ function play(){
       else{$("pause").hidden=true;$("hint").textContent="Game over. Press R to restart or Stop to edit.";}
     }
     frame=requestAnimationFrame(render);
-  });
+  },{preview:true});
 }
 $("play").onclick=()=>{if(game){stop();refresh();}else play();};
 $("pause").onclick=()=>{paused=!paused;$("pause").textContent=paused?"Resume":"Pause";canvas.focus();};
@@ -359,6 +365,6 @@ async function init(){
   originals=images;setupGallery();
   await load(record);
   refresh();
-  if(record.warning)err(new Error(record.warning));
+  if(record.warning)$("request-error").textContent=record.warning;
 }
-init().catch(e=>{$("status").textContent="Could not open arena";err(e);});
+init().catch(e=>{$("status").textContent="Could not open arena";$("request-error").textContent=e.message;});

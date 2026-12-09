@@ -4,6 +4,26 @@ import {writeFileSync} from "node:fs";
 import {originalArena,validateArena,arenaMap,ID} from "../../games/skyriders/src/arena.js";
 import {flightModule,validInput} from "../../games/skyriders/src/module.js";
 import {simulation} from "../../games/skyriders/src/simulation.js";
+import {controls} from "../../games/skyriders/src/skin.js";
+
+// Releasing a held key during a shortcut must also release it in the simulation.
+for(const modifier of ["ctrlKey","altKey","metaKey"]){
+  const target=new EventTarget(), inputs=[];
+  const detach=controls((player,action)=>inputs.push([player,action.dir,action.flap]),true,target);
+  const key=(type,code,modified=false)=>target.dispatchEvent(
+    Object.assign(new Event(type,{cancelable:true}),{code,[modifier]:modified}));
+  assert(key("keydown","KeyD",true));
+  key("keyup","KeyD",true);
+  assert.equal(inputs.length,0);
+  key("keydown","KeyD");
+  key("keydown","ArrowUp");
+  key("keyup","KeyD",true);
+  key("keyup","ArrowUp",true);
+  assert.deepEqual(inputs,[[0,1,false],[1,0,true],[0,0,false],[1,0,false]]);
+  detach();
+  key("keydown","KeyD");
+  assert.equal(inputs.length,4);
+}
 register("./public-runtime-loader.mjs",import.meta.url);
 const {createLocalGame}=await import("@multiplayer-game/local-preview");
 const {exportArena}=await import("../../games/skyriders/package.mjs");
