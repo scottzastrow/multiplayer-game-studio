@@ -798,3 +798,20 @@ Branch `feat/expandable-platforms` builds on Studio `9097c72` and kit 0.6.0
 (`0a721fbe79d9`). The shared workspace and three-piece tool originated in
 local commits `0904b72` and `1c1d88d`. Their corresponding GitHub trees are
 in `5377655` and `373def0`. There is no new Engine package field.
+
+### Skyriders stone ledges
+
+**Game-specific.** In the shared workspace, Tile Paint previews Skyriders'
+stone and stone-top artwork using the arena renderer. A stroke commits
+one native ledge. The red selection and its eight handles edit that same
+rectangle. The renderer, collision checks and ZIP keep using the existing
+arena coordinates. The fixed floor, artwork slots and original sample stay
+intact. Custom three-piece PNG recipes are available in Generic Grid and
+Tower. Skyriders uses its existing stone artwork slots.
+
+Run `node studio/scripts/skyriders-test.mjs` for ZIP geometry and one-pixel
+landing checks and `node studio/scripts/skyriders-copies-test.mjs` for saved
+copies. With CHROME_PATH set, run
+`node studio/scripts/gif-assets-smoke.mjs --skyriders-only` for both drawing
+directions, locked and hidden layers, cancellation, invalid placement and
+resize, history, save/reopen, solo and paired Play. These are local checks.

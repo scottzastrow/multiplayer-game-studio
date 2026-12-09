@@ -60,6 +60,10 @@ them under your account. Reopen that copy from **Open Game** and use
 - Drag a ledge or player start from the asset palette. A start moves the
   existing rider. Drop a candle or rune on a floating ledge. Select an
   object on the canvas or in Hierarchy to edit it in the Inspector.
+- Choose **Tool → Tile Paint** and drag left or right. The stone repeats
+  at its original scale. One red box marks the whole ledge. Keep the area
+  above runes and both player starts clear. Press **Esc** to cancel a stroke
+  or return to **Select**. **Paint ledges** still places a preset length.
 - Drag a ledge by the center to move it. Its edges and corners resize both
   the picture and its collision bounds. Turn off Snap for single pixels.
   Snap uses 8 px increments with grid lines every 32 px.

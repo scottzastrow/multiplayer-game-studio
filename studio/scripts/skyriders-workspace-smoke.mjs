@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 // Use the existing disposable browser harness and its actual Open Game picker.
 // The same target must own every step, including returning to the first game.
-export async function exerciseSkyriders({ click, setValue, evaluate, waitFor, evidence }) {
+export async function exerciseSkyriders({ cdp, click, setValue, evaluate, waitFor, evidence }) {
   const read = (selector) => evaluate("document.querySelector(" + JSON.stringify(selector) + ").value");
   const ready = () =>
     waitFor(
@@ -27,8 +27,66 @@ export async function exerciseSkyriders({ click, setValue, evaluate, waitFor, ev
   assert.equal(await evaluate('document.querySelectorAll("#asset-list .asset-card").length'), 21);
   assert.equal(await evaluate('document.querySelectorAll("#object-tree .tree-item").length'), 9);
   assert.equal(await evaluate('document.querySelector("#export-game").disabled'), true);
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1600, height: 950, deviceScaleFactor: 1, mobile: false });
+  const count = () => evaluate('document.querySelector("#object-count").textContent');
+  const selected = async () => Promise.all(["x", "y", "w", "h"].map(async k => Number(await read("#" + k))));
+  const stroke = async (from, to, cancel = false) => {
+    const rect = await evaluate('document.querySelector("#map-canvas").getBoundingClientRect().toJSON()');
+    const mouse = (type, [x, y]) => cdp("Input.dispatchMouseEvent", {
+      type, x: rect.left + x * rect.width / 960, y: rect.top + y * rect.height / 540,
+      button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1
+    });
+    await mouse("mousePressed", from);
+    await mouse("mouseMoved", to);
+    if (cancel) {
+      await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
+      await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+    }
+    await mouse("mouseReleased", to);
+  };
+  await setValue("#editor-tool", "tile-paint");
+  if (!await evaluate('document.querySelector("#snap-grid").checked')) await click("#snap-grid");
+  for (const action of ["lock", "visible"]) {
+    const toggle = '#layer-list [data-layer="ledges"] [data-action="' + action + '"]';
+    await click(toggle);
+    await stroke([242, 223], [515, 291]);
+    assert.equal(await count(), "9");
+    assert.match(await evaluate('document.querySelector("#status").textContent'), /unlock/);
+    await click(toggle);
+  }
+  await stroke([242, 223], [515, 291]);
+  assert.deepEqual(await selected(), [240, 224, 272, 18]);
+  await click("#undo");
+  await stroke([240, 224], [560, 224], true);
+  assert.equal(await count(), "9");
+  assert.equal(await evaluate('document.querySelector("#undo").disabled'), true);
+  await stroke([320, 304], [560, 304]);
+  assert.match(await evaluate('document.querySelector("#status").textContent'), /overlap/);
+  assert.equal(await count(), "9");
+  await stroke([240, 248], [512, 248]);
+  assert.match(await evaluate('document.querySelector("#status").textContent'), /above every rune/);
+  assert.equal(await count(), "9");
+  await click("#snap-grid");
+  await stroke([560, 226], [280, 226]);
+  assert.equal(await count(), "10");
+  assert.deepEqual(await selected(), [280, 226, 280, 18]);
+  await click("#undo");
+  assert.equal(await count(), "9");
+  await click("#redo");
+  assert.equal(await count(), "10");
+  await setValue("#editor-tool", "select");
+  await stroke([560, 244], [624, 252]);
+  assert.deepEqual(await selected(), [280, 226, 344, 26]);
+  await stroke([452, 252], [452, 280]);
+  assert.match(await evaluate('document.querySelector("#status").textContent'), /above every rune/);
+  assert.deepEqual(await selected(), [280, 226, 344, 26], "blocked rune rolls the resize back");
+  await stroke([280, 239], [210, 239]);
+  assert.deepEqual(await selected(), [210, 226, 414, 26]);
+  await click("#undo");
+  assert.deepEqual(await selected(), [280, 226, 344, 26]);
+  await click("#redo");
   await click("#slot-ledge");
-  assert.equal(await evaluate('document.querySelector("#object-count").textContent'), "10");
+  assert.equal(await count(), "11");
   await click("#undo");
   await click("#row-1");
   await setValue("#w", "207");
@@ -64,10 +122,15 @@ export async function exerciseSkyriders({ click, setValue, evaluate, waitFor, ev
   assert.equal(await read("#levelName"), "Cloud level");
   assert.equal(await read("#lives"), "5");
   assert.equal(await read("#forwardSpeed"), "143");
+  assert.equal(await count(), "10");
+  await click("#row-8");
+  assert.deepEqual(await selected(), [210, 226, 414, 26]);
   await choose("astraeum-skyriders");
   await waitFor('location.search === "?skyriders=sample"');
   await ready();
+  assert.equal(await count(), "9");
   assert.equal(await read("#w"), "190");
+  evidence.ledge = { x: 210, y: 226, w: 414, h: 26, cancel: true, overlapRejected: true, reopened: true };
   assert.equal(await read("#lives"), "3");
   evidence.skyriders = { sharedWorkspace: true, privateCopy: true, players: [1, 2], sampleIntact: true };
 }

@@ -16,6 +16,8 @@ import { painter } from "../../games/skyriders/src/draw.js";
 import { flightModule } from "../../games/skyriders/src/module.js";
 import { controls, loadArt } from "../../games/skyriders/src/skin.js";
 
+import { platformSpan } from "../extensions/platform-span.js";
+import { drawColliderBox } from "./collider-preview.js";
 import { renderLayers } from "./layers.js";
 import { colliderDragMode } from "../imported-collision.js";
 import fields from "./skyriders-fields.html?raw";
@@ -97,7 +99,8 @@ function mountFields() {
     $("export-message").textContent = "";
     exportDialog.showModal();
   };
-  tool.replaceChildren(new Option("Select", "select"), new Option("Paint ledges", "paint"));
+  tool.replaceChildren(new Option("Select", "select"), new Option("Paint ledges", "paint"),
+    new Option("Tile Paint", "tile-paint"));
   tool.removeAttribute("aria-describedby");
   tool.onchange = () => {
     canvas.classList.toggle("selecting", tool.value === "select");
@@ -440,8 +443,10 @@ function paint() {
   scene.players.forEach((p, i) =>
     Object.assign(p, { x: arena.starts[i][0], y: arena.starts[i][1] - BOX_H, shield: 0 })
   );
+  const preview = drag?.preview;
+  const visible = prefs.ledges.visible ? arena : { ...arena, ledges: arena.ledges.slice(0, 1) };
   draw(
-    prefs.ledges.visible ? arena : { ...arena, ledges: arena.ledges.slice(0, 1) },
+    preview ? { ...visible, ledges: [...visible.ledges, preview] } : visible,
     prefs.players.visible ? scene : { ...scene, players: [] },
     true
   );
@@ -451,19 +456,16 @@ function paint() {
     for (let x = 0; x < W; x += 32) ctx.fillRect(x, 0, 1, H);
     for (let y = 0; y < H; y += 32) ctx.fillRect(0, y, W, 1);
   }
-  if (canEdit()) {
+  if (preview || (canEdit() && selection > 0)) {
+    const { x, y, w, h } = preview ?? bounds();
+    drawColliderBox(ctx, { x, y, width: w, height: h }, {
+      selected: !preview, zoom: canvas.getBoundingClientRect().width / W || 1
+    });
+  } else if (canEdit()) {
     const { x, y, w, h } = bounds();
     ctx.strokeStyle = "#ffcf59";
     ctx.lineWidth = 2;
     ctx.strokeRect(x, y, w, h);
-    ctx.fillStyle = "#181b21";
-    if (selection > 0)
-      for (const dx of [0, w / 2, w])
-        for (const dy of [0, h / 2, h]) {
-          if (dx === w / 2 && dy === h / 2) continue;
-          ctx.fillRect(x + dx - 4, y + dy - 4, 8, 8);
-          ctx.strokeRect(x + dx - 4, y + dy - 4, 8, 8);
-        }
   }
   ctx.restore();
 }
@@ -526,7 +528,9 @@ function refresh() {
       ($("count").value === "2" ? " · P2 uses the arrow keys" : "")
     : tool.value === "paint"
       ? "Click to place a ledge · Escape returns to Select"
-      : "Drag to move · Pull edges or corners to resize · Middle/Space-drag pans · Arrows nudge 1 px";
+      : tool.value === "tile-paint"
+        ? "Drag left or right to lay stone with one collider · Escape cancels a drag or returns to Select"
+        : "Drag to move · Pull edges or corners to resize · Middle/Space-drag pans · Arrows nudge 1 px";
   updatePlayerSummary();
   updateTree();
   $("object-heading").textContent = name(selection);
@@ -534,7 +538,7 @@ function refresh() {
   $("note").textContent = !canEdit()
     ? "Show and unlock this layer to edit it."
     : platform
-      ? "Ledge edges set its collision bounds."
+      ? "One collider follows the stone. Drag sides or corners to resize both."
       : "X is the left edge. Feet Y is measured from the top.";
   $("yLabel").querySelector("span").textContent = platform ? "Y" : "Feet Y";
   $("x").value = platform ? item.x : item[0];
@@ -702,11 +706,45 @@ function hit(x, y) {
     tolerance = Math.min(b.h / 3, (6 * W) / canvas.getBoundingClientRect().width);
   return colliderDragMode({ x: b.x, y: b.y, width: b.w, height: b.h }, { x, y }, tolerance);
 }
+// Skyriders stores a ledge and its collision as the same rectangle. Keep a
+// stroke out of the arena until insert() validates it and commits one edit.
+function previewLedge(x) {
+  const span = platformSpan(drag.anchor, x, {
+    direction: x < drag.x ? -1 : 1, limit: W, minimum: 40, step: drag.step
+  });
+  drag.preview = span && { ...newLedge(), x: span.x, y: drag.y, w: span.width };
+  hint.textContent = span
+    ? "Stone ledge · " + span.width + " × " + drag.preview.h + " px · Release to place · Escape cancels"
+    : "Drag toward the inside of the arena to fit a ledge.";
+  try {
+    if (drag.preview) validateArena({ ...arena, ledges: [...arena.ledges, drag.preview] });
+    err();
+  } catch (error) {
+    err(error);
+  }
+  paint();
+}
+function cancelGesture() {
+  const { id, prior } = drag;
+  if (prior) arena = prior.data;
+  drag = null;
+  if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  refresh();
+}
 canvas.onpointerdown = (e) => {
   if (!arena || busy || game || drag || e.button !== 0) return;
   const [x, y] = point(e);
   canvas.focus();
   if (tool.value === "paint") return drop("ledge", x, y);
+  if (tool.value === "tile-paint") {
+    if (!editable("ledges")) return err(new Error("Show and unlock the ledges layer to paint."));
+    if (arena.ledges.length >= 32) return err(new Error("The arena already has 31 ledges."));
+    drag = { kind: "tile-paint", x, anchor: snap(x), y: clamp(snap(y), 72, 500 - newLedge().h),
+      step: $("snap-grid").checked ? 8 : 1, id: e.pointerId };
+    canvas.setPointerCapture(e.pointerId);
+    previewLedge(x);
+    return;
+  }
   const mode = hit(x, y);
   if (mode?.kind !== "resize") {
     const hero = editable("players")
@@ -736,7 +774,7 @@ canvas.onpointermove = (e) => {
     const mode = hit(x, y),
       d = mode?.direction;
     canvas.style.cursor =
-      tool.value === "paint"
+      tool.value !== "select"
         ? "crosshair"
         : !d
           ? ""
@@ -746,6 +784,7 @@ canvas.onpointermove = (e) => {
     return;
   }
   if (drag.id !== e.pointerId) return;
+  if (drag.kind === "tile-paint") return previewLedge(x);
   const { box, edge, prior } = drag,
     dx = x - drag.x,
     dy = y - drag.y;
@@ -755,11 +794,16 @@ canvas.onpointermove = (e) => {
     const item = current(),
       right = box.x + box.w,
       bottom = box.y + box.h;
-    if (edge.x < 0) {
-      item.x = clamp(move(box.x, dx), 0, right - 40);
-      resize(item, right - item.x);
+    if (edge.x && dx) {
+      const left = edge.x < 0;
+      const span = platformSpan(left ? right : box.x, move(left ? box.x : right, dx), {
+        direction: edge.x, limit: W, minimum: 40
+      });
+      if (span && span.width !== box.w) {
+        item.x = span.x;
+        resize(item, span.width);
+      }
     }
-    if (edge.x > 0) resize(item, clamp(move(right, dx) - box.x, 40, W - box.x));
     if (edge.y < 0) {
       item.y = clamp(move(box.y, dy), Math.max(72, bottom - 64), bottom - 8);
       item.h = bottom - item.y;
@@ -773,18 +817,32 @@ canvas.onpointermove = (e) => {
   paint();
 };
 canvas.onpointerup = (e) => {
-  if (drag?.id === e.pointerId) {
-    const { prior } = drag;
-    drag = null;
-    change(() => {}, prior);
-  }
-};
-canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
-  if (drag?.id === e.pointerId) {
-    arena = drag.prior.data;
+  if (drag?.id !== e.pointerId) return;
+  if (drag.kind === "tile-paint") {
+    previewLedge(point(e)[0]);
+    const { preview } = drag;
     drag = null;
     refresh();
+    if (preview) insert(preview);
+    else err(new Error("Leave at least 40 px for the ledge inside the arena."));
+    return;
   }
+  const { prior, edge } = drag;
+  drag = null;
+  if (edge) {
+    try {
+      validateArena(arena);
+    } catch (error) {
+      arena = prior.data;
+      refresh();
+      err(error);
+      return;
+    }
+  }
+  change(() => {}, prior);
+};
+canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+  if (drag?.id === e.pointerId) cancelGesture();
 };
 async function request(method = "GET", data, exporting = false, id = null) {
   const suffix = exporting ? "/export" : id ? "?id=" + encodeURIComponent(id) : "";
@@ -993,6 +1051,11 @@ $("pause").onclick = () => {
   canvas.focus();
 };
 window.addEventListener("keydown", (e) => {
+  if (drag && e.code === "Escape") {
+    e.preventDefault();
+    cancelGesture();
+    return;
+  }
   if (!arena || busy || drag || document.querySelector("dialog[open]")) return;
   if (e.target.matches("input,select,textarea")) return;
   if (game) {

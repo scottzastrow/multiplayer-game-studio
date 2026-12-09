@@ -1724,7 +1724,7 @@ try {
   if (process.argv.includes("--tile-paint-only")) {
     await exerciseTilePaint({ origin, click, setValue, evaluate, waitFor, cdp, evidence });
   } else if (process.argv.includes("--skyriders-only")) {
-    await exerciseSkyriders({ click, setValue, evaluate, waitFor, evidence });
+    await exerciseSkyriders({ cdp, click, setValue, evaluate, waitFor, evidence });
   } else if (process.argv.includes("--player-lives-only")) {
     await exercisePlayerLives({ origin, directory, click, setValue, selectFile, evaluate, cdp, waitFor, evidence });
   } else if (process.argv.includes("--heat-only")) {

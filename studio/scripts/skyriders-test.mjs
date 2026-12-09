@@ -1,7 +1,7 @@
 import {register} from "node:module";
 import assert from "node:assert/strict";
 import {writeFileSync} from "node:fs";
-import {originalArena,validateArena,arenaMap,ID} from "../../games/skyriders/src/arena.js";
+import {originalArena,validateArena,arenaMap,ID,BOX_H,BOX_W} from "../../games/skyriders/src/arena.js";
 import {flightModule,validInput} from "../../games/skyriders/src/module.js";
 import {simulation} from "../../games/skyriders/src/simulation.js";
 import {controls} from "../../games/skyriders/src/skin.js";
@@ -48,6 +48,25 @@ const {manifest,bytes}=exportArena(a,"1.0.0");
 assert.equal(manifest.gamePackage.adapter.id,ID);
 assert.equal(Object.keys(manifest.assets.required).length,16);
 assert.deepEqual(bytes,exportArena(a,"1.0.0").bytes);
+// A painted ledge stays one rectangle all the way through the ZIP and Play.
+const painted=originalArena();
+const ledge={x:210,y:226,w:414,h:26,candles:[],rune:null};
+painted.ledges.push(ledge);
+const {unzipSync}=await import("fflate");
+const archive=unzipSync(exportArena(painted,"1.0.1").bytes);
+const campaign=JSON.parse(Buffer.from(archive["campaign.json"]));
+const exported=campaign.levels[0].map.sections[0].map.objects;
+assert.equal(exported.length,painted.ledges.length);
+assert.deepEqual(exported.at(-1).position,{x:ledge.x,y:ledge.y});
+assert.deepEqual(exported.at(-1).properties,{w:414,h:26,candles:[],rune:null});
+for(const [x,lands] of [[210-BOX_W,false],[211-BOX_W,true],[623,true],[624,false]]){
+  const match=simulation(campaign.settings.arena,1,()=>0.4);
+  const rider=match.game.players[0];
+  Object.assign(rider,{x,y:ledge.y-BOX_H-1,vy:2});
+  match.step();
+  assert.equal(rider.onGround,lands,"painted ledge contact at x="+x);
+  if(lands)assert.equal(rider.y+BOX_H,ledge.y);
+}
 if(process.argv[2])writeFileSync(process.argv[2],bytes);
 const roster=["aries","leo"].map((accountId,joinedOrder)=>({accountId,username:accountId,joinedOrder}));
 const fly={type:"flight",dir:1,flap:true};
