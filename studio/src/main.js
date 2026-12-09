@@ -357,6 +357,10 @@ function updatePlayerSettings() {
   $("#generic-jump-count-control").hidden = limit === "unlimited" || limit === 1;
   $("#generic-jump-count").value = String(Number.isInteger(limit) && limit > 1 ? limit : 2);
   $("#generic-jump-count").disabled = $("#generic-movement-mode").disabled;
+  const speed = $("#generic-forward-speed");
+  speed.value = String(root?.forwardSpeed ?? 100);
+  speed.disabled = $("#generic-movement-mode").disabled;
+  $("#generic-forward-speed-value").textContent = speed.value + "%";
   const bump = $("#generic-bump-on-jump");
   bump.value = String(root?.bumpOnJump ?? 50);
   bump.disabled = $("#generic-movement-mode").disabled;
@@ -4181,6 +4185,13 @@ function configureEvents() {
   $("#switch-cancel").addEventListener("click", () => showSwitchConfirmation(false));
   $("#open-selected").addEventListener("click", () => {
     if (!state.openSelection) return;
+    if (state.openSelection.skyriders) {
+      const url = new URL("./skyriders.html", location.href);
+      if (state.openSelection.id) url.searchParams.set("id", state.openSelection.id);
+      window.open(url.href, "_blank", "noopener");
+      $("#open-dialog").close();
+      return;
+    }
     if (state.openSelection.projectId === state.identity.projectId && state.openSelection.mapId === state.identity.mapId && state.document) {
       $("#open-dialog").close();
     } else if (state.document && dirty()) {
@@ -4236,16 +4247,20 @@ function configureEvents() {
       setStatus(`Player artwork was not changed: ${error.message}`, true);
     }
   });
+  $("#generic-forward-speed").addEventListener("input", event => {
+    $("#generic-forward-speed-value").textContent = event.target.value + "%";
+  });
   $("#generic-bump-on-jump").addEventListener("input", event => {
     $("#generic-bump-on-jump-value").textContent = `${event.target.value}%`;
   });
-  for (const id of ["generic-movement-mode", "generic-jumps", "generic-jump-count", "generic-bump-on-jump"]) {
+  for (const id of ["generic-movement-mode", "generic-jumps", "generic-jump-count", "generic-bump-on-jump", "generic-forward-speed"]) {
     $(`#${id}`).addEventListener("change", event => {
       if (event.target.disabled || state.model !== generic.MODEL) return;
       try {
         commitDocument({ ...state.document, movementMode: $("#generic-movement-mode").value,
           jumpsPerAirtime: $("#generic-jumps").value === "unlimited" ? "unlimited"
             : $("#generic-jumps").value === "one" ? 1 : Number($("#generic-jump-count").value),
+          ...(id === "generic-forward-speed" ? { forwardSpeed: Number(event.target.value) } : {}),
           ...(id === "generic-bump-on-jump" ? { bumpOnJump: Number($("#generic-bump-on-jump").value) } : {}) });
         setStatus("Movement settings updated. Save the level to keep them.");
       } catch (error) {
@@ -4597,7 +4612,39 @@ async function showOpenDialog() {
       });
       $("#open-list").append(label);
     }
-    openMessage(projects.size ? "Select a supported saved game." : "No saved games yet.");
+    openMessage("Select a saved game or sample.");
+    // Keep the regular project list available even if the arena service is offline.
+    try {
+      const response = await studioFetch(import.meta.env.BASE_URL + "api/skyriders", { cache: "no-store" });
+      if (!response.ok) throw new Error("Sample unavailable");
+      const sample = await response.json();
+      if (!$("#open-dialog").open || requestId !== state.openRequest) return;
+      for (const entry of [sample, ...sample.copies]) {
+        const label = document.createElement("label");
+        label.className = "open-entry";
+        label.dataset.projectId = entry.id ?? "astraeum-skyriders";
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "open-project";
+        const text = document.createElement("span");
+        const title = document.createElement("strong");
+        title.textContent = entry.name;
+        const details = document.createElement("small");
+        details.textContent = (entry.id ? "Your copy" : "Sample · Anh Nguyen · 1.0.0") +
+          " · 1 arena · 16 assets · Opens in a new tab";
+        text.append(title, details);
+        label.append(radio, text);
+        radio.addEventListener("change", () => {
+          state.openSelection = { skyriders: true, id: entry.id };
+          $("#open-selected").disabled = false;
+          openMessage("");
+        });
+        $("#open-list").append(label);
+      }
+    } catch {
+      if ($("#open-dialog").open && requestId === state.openRequest)
+        openMessage("Skyriders is unavailable. Other saved games can still be opened.", true);
+    }
   } catch (error) {
     if ($("#open-dialog").open && requestId === state.openRequest) {
       openMessage(`Could not list saved games: ${error.message}`, true);

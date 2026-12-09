@@ -268,7 +268,7 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
       cameraZoom: root.document.cameraZoom ?? 1,
       ...(isTower ? {} : { playerSprites: root.document.playerSprites, player2Sprites: root.document.player2Sprites,
         movementMode: root.document.movementMode, jumpsPerAirtime: root.document.jumpsPerAirtime,
-        bumpOnJump: root.document.bumpOnJump, playerLives: root.document.playerLives,
+        forwardSpeed: root.document.forwardSpeed, bumpOnJump: root.document.bumpOnJump, playerLives: root.document.playerLives,
         player2Lives: root.document.player2Lives }),
       ambientBrightness: root.document.ambientBrightness
     },

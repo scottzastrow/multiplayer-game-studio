@@ -24,6 +24,12 @@ const registrations = Object.freeze({
       acceptedModuleId: "astraeum-tower", stateSchemaVersion: 1
     }
   },
+  "astraeum-skyriders": {
+    adapterId: "astraeum-skyriders",
+    error: "Skyriders requires its registered 1.0.0 module and skin.",
+    module: { id: "astraeum-skyriders", version: "1.0.0", stateSchemaVersion: 1 },
+    skin: { rendererId: "astraeum-skyriders-skin", version: "1.0.0", acceptedModuleId: "astraeum-skyriders", stateSchemaVersion: 1 }
+  },
   "generic-grid-v1": {
     adapterId: "generic-grid",
     error: "Generic Grid requires the Engine's registered generic-grid module and generic-grid-skin 1.0.0 (state schema 1).",
