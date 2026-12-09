@@ -84,9 +84,10 @@ const flapCatalog = { ...generic.ASSET_CATALOG, wing: importedAssetDefinition({
 const flapArtwork = { imported: { wing: { src: longSource } } };
 const results = [];
 for (const connected of [false, true]) {
-  async function gameFor(limit, airborne = false, ceiling = false, fullCycle = false, bumpOnJump) {
+  async function gameFor(limit, airborne = false, ceiling = false, fullCycle = false, bumpOnJump, forwardSpeed) {
     const design = structuredClone(document);
     design.jumpsPerAirtime = limit;
+    if (forwardSpeed !== undefined) design.forwardSpeed = forwardSpeed;
     if (bumpOnJump !== undefined) design.bumpOnJump = bumpOnJump;
     if (fullCycle) design.playerSprites = { idle: null, walk: null, flap: "wing" };
     if (airborne) for (const object of design.objects.filter(object => object.type === "spawn")) object.transform.y = 576;
@@ -104,6 +105,20 @@ for (const connected of [false, true]) {
   }
   const player = game => connected ? game.snapshot.player : game.snapshot.players[0];
   const step = (game, count) => { for (let i = 0; i < count; i++) game.step(); };
+  for (const value of [24, 201, 50.1, null, "100"]) {
+    assert.throws(() => generic.validateFloorDocument({ ...document, forwardSpeed: value }), /Forward Speed/);
+  }
+  for (const speed of [undefined, 25, 100, 125, 200]) for (const direction of [-1, 1]) {
+    const flight = await gameFor("unlimited", true, false, true, 50, speed);
+    try {
+      const x = player(flight).position.x;
+      flight.sendInput("player", { type: "move", x: direction, y: 0 });
+      flight.sendInput("player", { type: "flap" });
+      flight.step();
+      assert.equal(player(flight).position.x - x, direction * 4 * (speed ?? 100) / 100);
+      assert.ok(Math.abs(player(flight).state.velocityY - (-7.7 + 0.35)) < 0.001);
+    } finally { flight.dispose(); }
+  }
   for (const percent of [undefined, 20, 50, 100]) for (const direction of [-1, 1]) {
     const diagonal = await gameFor("unlimited", true, false, true, percent);
     try {

@@ -357,6 +357,10 @@ function updatePlayerSettings() {
   $("#generic-jump-count-control").hidden = limit === "unlimited" || limit === 1;
   $("#generic-jump-count").value = String(Number.isInteger(limit) && limit > 1 ? limit : 2);
   $("#generic-jump-count").disabled = $("#generic-movement-mode").disabled;
+  const speed = $("#generic-forward-speed");
+  speed.value = String(root?.forwardSpeed ?? 100);
+  speed.disabled = $("#generic-movement-mode").disabled;
+  $("#generic-forward-speed-value").textContent = speed.value + "%";
   const bump = $("#generic-bump-on-jump");
   bump.value = String(root?.bumpOnJump ?? 50);
   bump.disabled = $("#generic-movement-mode").disabled;
@@ -4243,16 +4247,20 @@ function configureEvents() {
       setStatus(`Player artwork was not changed: ${error.message}`, true);
     }
   });
+  $("#generic-forward-speed").addEventListener("input", event => {
+    $("#generic-forward-speed-value").textContent = event.target.value + "%";
+  });
   $("#generic-bump-on-jump").addEventListener("input", event => {
     $("#generic-bump-on-jump-value").textContent = `${event.target.value}%`;
   });
-  for (const id of ["generic-movement-mode", "generic-jumps", "generic-jump-count", "generic-bump-on-jump"]) {
+  for (const id of ["generic-movement-mode", "generic-jumps", "generic-jump-count", "generic-bump-on-jump", "generic-forward-speed"]) {
     $(`#${id}`).addEventListener("change", event => {
       if (event.target.disabled || state.model !== generic.MODEL) return;
       try {
         commitDocument({ ...state.document, movementMode: $("#generic-movement-mode").value,
           jumpsPerAirtime: $("#generic-jumps").value === "unlimited" ? "unlimited"
             : $("#generic-jumps").value === "one" ? 1 : Number($("#generic-jump-count").value),
+          ...(id === "generic-forward-speed" ? { forwardSpeed: Number(event.target.value) } : {}),
           ...(id === "generic-bump-on-jump" ? { bumpOnJump: Number($("#generic-bump-on-jump").value) } : {}) });
         setStatus("Movement settings updated. Save the level to keep them.");
       } catch (error) {

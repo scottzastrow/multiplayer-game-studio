@@ -127,11 +127,11 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
     throw new TypeError("Generic document must be an object.");
   }
   const keys = ["formatVersion", "id", "name", "cellSize", "bounds", "cameraZoom", "layers", "objects",
-    "playableBoundary", "playerSprites", "player2Sprites", "movementMode", "jumpsPerAirtime", "bumpOnJump",
+    "playableBoundary", "playerSprites", "player2Sprites", "movementMode", "jumpsPerAirtime", "bumpOnJump", "forwardSpeed",
     "playerLives", "player2Lives"];
   const unknown = Object.keys(document).filter(key => !keys.includes(key));
   if (unknown.length || keys.some(key => !["cameraZoom", "playableBoundary", "playerSprites", "player2Sprites",
-    "movementMode", "jumpsPerAirtime", "bumpOnJump", "playerLives", "player2Lives"].includes(key) && !Object.hasOwn(document, key))) {
+    "movementMode", "jumpsPerAirtime", "bumpOnJump", "forwardSpeed", "playerLives", "player2Lives"].includes(key) && !Object.hasOwn(document, key))) {
     throw new TypeError("Generic document has missing or unknown fields.");
   }
   for (const field of ["playerLives", "player2Lives"]) {
@@ -154,6 +154,10 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
   }
   if (document.movementMode !== undefined && !["top-down", "side-view"].includes(document.movementMode)) {
     throw new TypeError("Movement mode must be top-down or side-view.");
+  }
+  if (document.forwardSpeed !== undefined &&
+      (!Number.isInteger(document.forwardSpeed) || document.forwardSpeed < 25 || document.forwardSpeed > 200)) {
+    throw new TypeError("Forward Speed must be a whole percentage from 25 to 200.");
   }
   if (document.bumpOnJump !== undefined &&
       (!Number.isInteger(document.bumpOnJump) || document.bumpOnJump < 20 || document.bumpOnJump > 100)) {

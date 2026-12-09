@@ -104,6 +104,9 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
   if (document.movementMode === "side-view") {
     fail("Side-view Jump / Flap movement is local Studio-only; use top-down movement before Engine ZIP export.");
   }
+  if ((document.forwardSpeed ?? 100) !== 100) {
+    fail("Forward Speed is local to side-view Studio Play. Reset it to 100% before Engine ZIP export.");
+  }
   if (document.bumpOnJump !== undefined && document.bumpOnJump !== 50) {
     fail("Bump on Jump tuning is local Studio-only; reset it to 50% before Engine ZIP export.");
   }

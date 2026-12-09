@@ -38,7 +38,7 @@ export function stepSideView(player, input, presses, settings, tick, move, flapT
     }
   }
   velocityY = Math.min(maxFall, velocityY + gravity);
-  const horizontal = move(player.position, { x: input.x * 4, y: 0 }, player.radius);
+  const horizontal = move(player.position, { x: input.x * 4 * (settings.forwardSpeed ?? 100) / 100, y: 0 }, player.radius);
   const position = move(horizontal, { x: 0, y: velocityY }, player.radius);
   const hit = Math.abs(position.y - horizontal.y - velocityY) > 0.01;
   const grounded = hit && velocityY > 0;
