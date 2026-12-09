@@ -1341,6 +1341,10 @@ function openWorkspace(databasePath, gamesDirectory) {
       return;
     }
     const path = new URL(request.url, "http://127.0.0.1").pathname;
+    if (path === "/api/skyriders" || path === "/api/skyriders/export") {
+      const { skyridersRequest } = await import("../games/skyriders/workspace.mjs");
+      return skyridersRequest({path,request,response,send,readJson,database});
+    }
     const packageCreditsMatch = /^\/api\/projects\/([^/]+)\/export-credits$/.exec(path);
     const gamePackageMatch = /^\/api\/projects\/([^/]+)\/export-game$/.exec(path);
     if (packageCreditsMatch || gamePackageMatch) {
