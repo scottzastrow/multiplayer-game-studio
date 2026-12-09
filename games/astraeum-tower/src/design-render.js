@@ -1,3 +1,4 @@
+import { drawTilePaint } from "../../../studio/extensions/tile-paint.js";
 // Shared renderer for Astraeum Tower designs. Play and the Studio editor draw the
 // saved design through these functions, and the editor hit-tests the same object
 // bounds (project.js objectBounds/renderOrder), so what is selected is what is drawn.
@@ -248,13 +249,15 @@ function drawCollisionBox(context, bounds) {
 }
 
 /** Draws one asset with its pivot at `transform`; also used for palette previews. */
-export function drawAsset(context, artwork, assetId, transform, { alpha = 1, assetCatalog = ASSET_CATALOG, size, collision } = {}) {
+export function drawAsset(context, artwork, assetId, transform, { alpha = 1, assetCatalog = ASSET_CATALOG, size, collision, tilePaint } = {}) {
   const asset = assetCatalog[assetId];
-  const bounds = objectBounds({ assetId, transform, size, collision }, assetCatalog);
+  const bounds = objectBounds({ assetId, transform, size, collision, tilePaint }, assetCatalog);
   context.save();
   context.globalAlpha *= alpha * asset.alpha;
   if (asset.type === "collision") {
     drawCollisionBox(context, bounds);
+  } else if (tilePaint) {
+    drawTilePaint(context, artwork.imported, tilePaint, bounds);
   } else if (asset.imported) {
     const image = artwork.imported[assetId];
     context.drawImage(image, 0, 0, image.naturalWidth, image.naturalHeight,
@@ -321,7 +324,7 @@ export function drawDesign(context, artwork, design, { grid, mode = "play",
   drawTerrainAndAlignedWalls(context, artwork, design, visible, sampleCell);
   const ordered = renderOrder(design);
   const draw = object => drawAsset(context, artwork, object.assetId, object.transform,
-    { assetCatalog, size: object.size, collision: object.collision });
+    { assetCatalog, size: object.size, collision: object.collision, tilePaint: object.tilePaint });
   // Off-grid walls cannot join the dual-grid autotile, so they use the solid-wall tile
   // at their own rectangle (never the floor tile).
   for (const object of ordered) {

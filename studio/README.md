@@ -21,6 +21,7 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 | Import PNG/GIF/PixelLab artwork? | [Assets](#assets) |
 | Import an entire source game ZIP? | [Assistant-guided adaptation](docs/DEVELOPMENT.md#source-game-import-and-adaptation) |
 | Select/move objects or unlock terrain? | [Layers, selection and editing](#layers-selection-and-editing) |
+| Make a platform from three PNG pieces? | [Tile Paint](#tile-paint) |
 | Paint sparse props or change brush size? | [Paint](#paint) |
 | Fill a rectangle or add a decorative border? | [Rectangle Fill](#rectangle-fill) |
 | Limit the playable area? | [Boundaries](#boundaries) |
@@ -401,6 +402,34 @@ invisible blocker in Play. Use **Review next**, then **Assign artwork**,
 **Keep as collision box**, or **Delete (removes collision)** after reviewing
 the stated outcome. These actions are undoable; migration history is not a
 command to erase original backups.
+
+## Tile Paint
+
+In Generic Grid or Astraeum Tower, import three static PNGs as **Prop artwork**.
+Choose **Tool → Tile Paint**, then choose **Beginning**, **Middle** and **End**.
+The thumbnails show the pieces in left-to-right order. Drag horizontally in
+either direction. Studio aligns the tops, repeats the middle at native resolution
+and crops only the last repeat to fit. Art with matching edges works best.
+Each stroke must fit inside one section or panorama and can reach 2048 px.
+
+Each drag creates one editable platform and one red box. The individual pieces'
+stock boxes do not stack. With **Snap** on, the length follows the 32 px grid.
+The box covers whole 32 px rows from the top. Shorter artwork gets transparent
+space to fit a single row. With Snap off, a new box matches the full artwork.
+
+Press **Esc** to return to Select. Drag either gold end handle to lengthen or
+shorten the platform. Click the red box to move it or drag its sides or corners.
+**Done Editing Colliders** brings back the gold handles. Length changes keep
+the box's left and right margins. To paint another platform with the same
+pieces, select one and return to Tile Paint. Each stroke or edit takes one Undo.
+
+**Save Level** keeps the recipe editable. **Export Game** packages a PNG for
+each distinct combination of artwork and size, with credits and the authored
+collision geometry. Repeats use no additional placements. Generic Grid counts
+one object per stroke. Tower counts the platform and its collision in Build
+Capacity. Keep collider widths and heights in multiples of 32 px for Engine
+export. Existing game export restrictions still apply, including the local
+Generic Grid heat and side-view features.
 
 ## Paint
 

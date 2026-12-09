@@ -1,3 +1,4 @@
+import { renderTileMedia } from "./extensions/tile-package.mjs";
 import { createServer } from "node:http";
 import { register } from "node:module";
 import { mkdirSync, writeFileSync, readFileSync, rmSync, renameSync, lstatSync, copyFileSync, constants } from "node:fs";
@@ -34,7 +35,8 @@ import {
 
 register("./scripts/public-runtime-loader.mjs", import.meta.url);
 const { buildGamePackage, packageAssetProvenance } = await import("./extensions/game-package.mjs");
-const { GamePackageManifestSchema } = await import("@multiplayer-game/theme-sdk/package");
+const { GamePackageManifestSchema, MAX_THEME_ARCHIVE_ENTRIES, MAX_THEME_EXTRACTED_BYTES } =
+  await import("@multiplayer-game/theme-sdk/package");
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dataDirectory = resolve(root, "studio", "data");
@@ -500,6 +502,8 @@ function openWorkspace(databasePath, gamesDirectory) {
         throw new TypeError(`Built-in artwork path escaped its source directory: ${descriptor.file}.`);
       }
       expectedHash = source.sha256;
+    } else if (descriptor.kind === "tile-paint") {
+      return renderTileMedia(descriptor, part => verifiedPackageMedia(projectId, part, importedById));
     } else if (descriptor.kind === "generated") {
       return descriptor.bytes;
     } else if (descriptor.kind === "imported") {
@@ -603,8 +607,13 @@ function openWorkspace(databasePath, gamesDirectory) {
       const importedById = new Map(importedRows.map(row => [row.asset_id, row]));
       const media = new Map();
       const required = {};
+      // Reject oversized exports before rendering a collection of long strips.
+      if (mediaSources.size + 2 > MAX_THEME_ARCHIVE_ENTRIES) throw new RangeError("Game package exceeds the ZIP entry limit.");
+      let mediaBytes = 0;
       for (const descriptor of mediaSources.values()) {
         const bytes = verifiedPackageMedia(projectId, descriptor, importedById);
+        mediaBytes += bytes.length;
+        if (mediaBytes > MAX_THEME_EXTRACTED_BYTES) throw new RangeError("Game package artwork exceeds the extracted size limit.");
         const path = `art/${descriptor.mediaId}.png`;
         if (media.has(path)) throw new TypeError(`Package artwork path ${path} is declared more than once.`);
         media.set(path, bytes);

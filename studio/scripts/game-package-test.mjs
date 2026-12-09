@@ -234,6 +234,30 @@ assert.throws(() => orderAstraeumCampaignLevels({
   return true;
 }, "an active archived-root level cannot be silently omitted from the authored campaign");
 const orderedSnapshot = { ...snapshot, levels: orderedLevels };
+{
+  const { planTilePaint } = await import("../extensions/tile-paint.js");
+  const rows = ["beginning", "middle", "end"].map((slot, i) => ({
+    asset_id: "asset-" + String(i).repeat(64), source_path: slot + ".png", source_filename: slot + ".png",
+    width: 21 + i, height: 32, category: "prop", author: "Designer " + i, source: "Fixture"
+  }));
+  const catalog = { ...ASSET_CATALOG };
+  for (const row of rows) catalog[row.asset_id] = importedAssetDefinition(row);
+  const recipe = { beginning: rows[0].asset_id, middle: rows[1].asset_id, end: rows[2].asset_id };
+  const painted = structuredClone(orderedSnapshot);
+  const section = painted.levels[0].sections[0];
+  for (const x of [512, 1024]) {
+    const tile = planTilePaint(recipe, catalog, { x, y: 544 }, x + 320, section.document.bounds, true);
+    section.document.objects.push({ ...tower.createDesignObject("tile-" + x, recipe.middle, tile.transform, x, {}, catalog), ...tile });
+  }
+  const { campaign, media } = createAstraeumCampaign(painted, catalog, rows);
+  const map = validateGameCampaign(campaign).levels[0].map.sections[0].map;
+  const placed = map.objects.filter(object => object.id.startsWith("tile-"));
+  assert.equal(placed.length, 2);
+  assert.equal(placed[0].properties.mediaId, placed[1].properties.mediaId);
+  assert.equal(media.get(placed[0].properties.mediaId).kind, "tile-paint");
+  assert.equal(map.collisions.filter(c => c.shape.width === 320 && c.shape.height === 32).length, 2);
+  assert.equal(countSectionExportObjects(section, painted.levels[0].sections, undefined, catalog), map.objects.length);
+}
 for (const kind of ["aries", "prop"]) {
   const withReservedId = structuredClone(orderedSnapshot);
   const document = withReservedId.levels[0].sections[0].document;
