@@ -15,6 +15,7 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 | --- | --- |
 | Install, start or safely stop Studio? | [Root quick start](../README.md#prerequisites-and-setup) |
 | Set up the kit or restore Astraeum data? | [Kit setup and starter-data status](../README.md#prerequisites-and-setup) |
+| Edit Anh’s Skyriders sample? | [Astraeum Skyriders](#astraeum-skyriders) |
 | Open/create a game or another level? | [Games and levels](#games-and-levels) |
 | Make the same level larger? | [Sections and dimensions](#sections-and-dimensions) |
 | Import PNG/GIF/PixelLab artwork? | [Assets](#assets) |
@@ -47,6 +48,33 @@ continue in its saved levels. Do not choose **New Game**, recreate Floor 1, or
 re-import the original source game. Starter-data restoration is not an import
 of a complete Engine game package or a server deployment. An existing database
 is never overwritten silently.
+
+## Astraeum Skyriders
+
+Choose **Open Game → Astraeum Skyriders**. The original 1.0.0 sample is
+protected. You can try edits immediately. Choose **Save a copy** to keep
+them under your account. Reopen that copy from **Open Game** and use
+**Save Level** for later edits. Old links to individual copies still work.
+
+- Drag a ledge or player start from the asset palette. A start moves the
+  existing rider. Drop a candle or rune on a floating ledge. Select an
+  object on the canvas or in Hierarchy to edit it in the Inspector.
+- Drag a ledge by the center to move it. Its edges and corners resize both
+  the picture and its collision bounds. Turn off Snap for single pixels.
+  Snap uses 8 px increments with grid lines every 32 px.
+  Toggle visibility and locking in Layers. These switches affect editing only.
+- Use **Player Settings** for solo or paired Play, forward speed, lives,
+  gravity, flap power, respawn delay and shield time. The Inspector holds the
+  enemy cap. Press **P** to pause, **R** to restart, or **Stop** to edit.
+- Select any of the 16 pictures to download its PNG, restore it, or import
+  a credited replacement at the same dimensions. Dragon strips use nine
+  horizontal frames. The original game and artwork credit stays with Anh Nguyen.
+- Save your copy, then choose **Export Game**. Download the versioned ZIP
+  or use **Publish to Engine** on hosted Studio. Increase the version for a
+  changed release. Each copy has its own identity and version history.
+
+Skyriders supports one 960 × 540 level, a fixed floor and up to 31 floating
+ledges. Keep a clear space above each rune and at least one rune on the map.
 
 ## Games and levels
 

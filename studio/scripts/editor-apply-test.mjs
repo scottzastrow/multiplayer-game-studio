@@ -1,3 +1,4 @@
+import { renderLayers } from "../src/layers.js";
 import assert from "node:assert/strict";
 import { readFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
@@ -42,7 +43,7 @@ const main = (await readFile(new URL("../src/main.js", import.meta.url), "utf8")
   .replace(/^import\s[\s\S]*?;\r?$/gm, "")
   .replaceAll("import.meta.env", "({ DEV: false, BASE_URL: '/' })")
   .replaceAll("import.meta.url", JSON.stringify(new URL("../src/main.js", import.meta.url).href))
-  .split("\nopenFloor().catch(")[0];
+  .split("\nopenStudio().catch(")[0];
 assert.match(html, /id="export-game"/, "Studio offers the Astraeum export action");
 assert.match(html, /id="export-dialog"/, "Studio has an export credits dialog");
 assert.doesNotMatch(html, /id="export-(?:project-suggestion|author-suggestion|course)"/);
@@ -230,7 +231,7 @@ function editor(model) {
   const browser = browserFixture();
   let fetchHandler = async () => { throw new Error("Unexpected editor fixture request."); };
   const sandbox = createContext({
-    ...browser, towerProject, generic, towerRender, towerEncounterTuning, towerSettings, towerLightingSettings,
+    ...browser, renderLayers, towerProject, generic, towerRender, towerEncounterTuning, towerSettings, towerLightingSettings,
     ...boundaries, ...terrain, ...paint, ...fill, ...coordinates, ...identity, ...importedCollision, ...colliderPreview,
     fetch: (...args) => fetchHandler(...args),
     createTowerInteractionState,

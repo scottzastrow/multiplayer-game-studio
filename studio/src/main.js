@@ -1,3 +1,4 @@
+import { renderLayers } from "./layers.js";
 import { studioFetch } from "./studio-fetch.js";
 import { createLocalGame, mountLocalPreview } from "@multiplayer-game/local-preview";
 import { ARTWORK_CREDIT } from "../../games/astraeum-tower/src/catalog.js";
@@ -963,45 +964,7 @@ function refreshAfterOperation() {
 }
 
 function updateLayers() {
-  const list = $("#layer-list");
-  const counts = layerCounts();
-  list.replaceChildren(...DESIGN_LAYERS.map(layer => {
-    const prefs = state.layers[layer.id];
-    const row = document.createElement("div");
-    row.className = `layer-row${prefs.locked ? " locked" : ""}${prefs.visible ? "" : " hidden-layer"}`;
-    row.dataset.layer = layer.id;
-    const name = document.createElement("span");
-    name.className = "layer-name";
-    name.textContent = `${layer.name}`;
-    const count = document.createElement("small");
-    count.textContent = String(counts[layer.id]);
-    const visible = document.createElement("button");
-    visible.type = "button";
-    visible.className = `layer-toggle${prefs.visible ? " on" : ""}`;
-    visible.dataset.action = "visible";
-    visible.setAttribute("aria-pressed", String(prefs.visible));
-    visible.setAttribute("aria-label", `${prefs.visible ? "Hide" : "Show"} ${layer.name} layer`);
-    visible.title = prefs.visible ? "Visible — click to hide" : "Hidden — click to show";
-    visible.textContent = prefs.visible ? "👁" : "◌";
-    visible.addEventListener("click", () => {
-      prefs.visible = !prefs.visible;
-      afterLayerChange();
-    });
-    const lock = document.createElement("button");
-    lock.type = "button";
-    lock.className = `layer-toggle${prefs.locked ? " on" : ""}`;
-    lock.dataset.action = "lock";
-    lock.setAttribute("aria-pressed", String(prefs.locked));
-    lock.setAttribute("aria-label", `${prefs.locked ? "Unlock" : "Lock"} ${layer.name} layer`);
-    lock.title = prefs.locked ? "Locked: visible but not selectable — click to unlock" : "Unlocked — click to lock";
-    lock.textContent = prefs.locked ? "🔒" : "🔓";
-    lock.addEventListener("click", () => {
-      prefs.locked = !prefs.locked;
-      afterLayerChange();
-    });
-    row.append(visible, lock, name, count);
-    return row;
-  }));
+  renderLayers(document, DESIGN_LAYERS, state.layers, layerCounts(), afterLayerChange);
 }
 
 function afterLayerChange() {
@@ -3242,6 +3205,7 @@ function setPaletteView(view) {
   } catch {
     // Display preferences are optional and never part of the design.
   }
+  if (workspace) return applyPaletteView($("#asset-list"), view);
   configurePalette();
   refreshChrome({ structure: false });
 }
@@ -3252,12 +3216,7 @@ function configurePaletteView() {
   }
 }
 
-function configurePalette() {
-  delete $("#paint-asset-thumbnail").dataset.assetId;
-  delete $("#fill-asset-thumbnail").dataset.assetId;
-  const list = $("#asset-list");
-  const view = state.paletteView;
-  const thumbSize = PALETTE_VIEWS[view].thumb;
+function applyPaletteView(list, view) {
   list.className = `asset-list view-${view}`;
   list.dataset.view = view;
   for (const button of $("#palette-view").querySelectorAll("button")) {
@@ -3265,6 +3224,15 @@ function configurePalette() {
     button.classList.toggle("active", active);
     button.setAttribute("aria-checked", String(active));
   }
+}
+
+function configurePalette() {
+  delete $("#paint-asset-thumbnail").dataset.assetId;
+  delete $("#fill-asset-thumbnail").dataset.assetId;
+  const list = $("#asset-list");
+  const view = state.paletteView;
+  const thumbSize = PALETTE_VIEWS[view].thumb;
+  applyPaletteView(list, view);
   list.replaceChildren();
   for (const type of Object.keys(OBJECT_TYPES)) {
     const entries = Object.entries(ASSET_CATALOG).filter(([, asset]) => asset.type === type);
@@ -4087,9 +4055,6 @@ function configureEvents() {
     if (event.code === "Space") state.spaceDown = false;
   });
   window.addEventListener("blur", () => { state.spaceDown = false; });
-  window.addEventListener("beforeunload", event => {
-    if (state.document && dirty()) event.preventDefault();
-  });
   $("#undo").addEventListener("click", undo);
   $("#redo").addEventListener("click", redo);
   $("#play-limitation-close").addEventListener("click", () => {
@@ -4175,38 +4140,11 @@ function configureEvents() {
     commitDocument(validateFloorDocument({ ...state.document, cameraZoom }));
     setStatus(`Gameplay camera zoom set to ${cameraZoom.toFixed(1)}×. Save the level to keep this setting.`);
   });
-  $("#open-game").addEventListener("click", showOpenDialog);
-  configureNewGame();
+  configureProjectNavigation();
   configureLevels();
   configureAssetImport();
   configureAssetDeletion();
   configureGameExport();
-  $("#open-cancel").addEventListener("click", () => $("#open-dialog").close());
-  $("#switch-cancel").addEventListener("click", () => showSwitchConfirmation(false));
-  $("#open-selected").addEventListener("click", () => {
-    if (!state.openSelection) return;
-    if (state.openSelection.skyriders) {
-      const url = new URL("./skyriders.html", location.href);
-      if (state.openSelection.id) url.searchParams.set("id", state.openSelection.id);
-      window.open(url.href, "_blank", "noopener");
-      $("#open-dialog").close();
-      return;
-    }
-    if (state.openSelection.projectId === state.identity.projectId && state.openSelection.mapId === state.identity.mapId && state.document) {
-      $("#open-dialog").close();
-    } else if (state.document && dirty()) {
-      showSwitchConfirmation(true);
-    } else {
-      requestSwitch();
-    }
-  });
-  $("#switch-save").addEventListener("click", () => requestSwitch(true));
-  $("#switch-discard").addEventListener("click", () => requestSwitch());
-  $("#model-confirm").addEventListener("click", () => switchToSelected(state.pendingSave));
-  $("#model-cancel").addEventListener("click", () => showSwitchConfirmation(false));
-  $("#open-dialog").addEventListener("cancel", event => {
-    if (state.switching) event.preventDefault();
-  });
   $("#play").addEventListener("click", play);
   $("#stop").addEventListener("click", stop);
   $("#player-settings").addEventListener("click", openPlayerSettings);
@@ -4543,6 +4481,53 @@ function describeMigrations(migrations) {
   };
 }
 
+// Project models share Studio's file actions and dialogs. A workspace with a
+// different document format supplies its own save operation and canvas tools.
+let workspace;
+let leavingWorkspace = false;
+const hasDraft = () => workspace ? workspace.dirty() : state.document && dirty();
+const saveDraft = () => workspace ? workspace.save() : save();
+function openWorkspace(selection) {
+  const url = new URL("./", location.href);
+  if (selection.skyriders) url.searchParams.set("skyriders", selection.id || "sample");
+  else {
+    url.searchParams.set("project", selection.projectId);
+    url.searchParams.set("map", selection.mapId);
+  }
+  // Only called following an explicit Save/Discard decision or from a clean level.
+  leavingWorkspace = true;
+  location.assign(url);
+}
+
+function configureProjectNavigation() {
+  window.addEventListener("beforeunload", event => {
+    if (!leavingWorkspace && hasDraft()) event.preventDefault();
+  });
+  window.addEventListener("pageshow", () => { leavingWorkspace = false; });
+  $("#open-game").addEventListener("click", showOpenDialog);
+  configureNewGame();
+  $("#open-cancel").addEventListener("click", () => $("#open-dialog").close());
+  $("#switch-cancel").addEventListener("click", () => showSwitchConfirmation(false));
+  $("#open-selected").addEventListener("click", () => {
+    if (!state.openSelection) return;
+    if (workspace ? workspace.isCurrent(state.openSelection) :
+        state.document && state.openSelection.projectId === state.identity.projectId && state.openSelection.mapId === state.identity.mapId) {
+      $("#open-dialog").close();
+    } else if (hasDraft()) {
+      showSwitchConfirmation(true);
+    } else {
+      requestSwitch();
+    }
+  });
+  $("#switch-save").addEventListener("click", () => requestSwitch(true));
+  $("#switch-discard").addEventListener("click", () => requestSwitch());
+  $("#model-confirm").addEventListener("click", () => switchToSelected(state.pendingSave));
+  $("#model-cancel").addEventListener("click", () => showSwitchConfirmation(false));
+  $("#open-dialog").addEventListener("cancel", event => {
+    if (state.switching) event.preventDefault();
+  });
+}
+
 function openMessage(message, error = false) {
   $("#open-message").textContent = message;
   $("#open-message").classList.toggle("error", error);
@@ -4631,7 +4616,7 @@ async function showOpenDialog() {
         title.textContent = entry.name;
         const details = document.createElement("small");
         details.textContent = (entry.id ? "Your copy" : "Sample · Anh Nguyen · 1.0.0") +
-          " · 1 arena · 16 assets · Opens in a new tab";
+          " · 1 level · 16 assets";
         text.append(title, details);
         label.append(radio, text);
         radio.addEventListener("change", () => {
@@ -4832,7 +4817,7 @@ function configureNewGame() {
     try {
       newGameValues();
       $("#new-message").textContent = "";
-      if (state.document && dirty()) {
+      if (hasDraft()) {
         $("#new-confirm").hidden = false;
         $("#new-create").hidden = true;
       } else createNewGame();
@@ -4857,8 +4842,8 @@ async function createNewGame(saveFirst = false) {
   try {
     state.creating = true;
     $("#new-fields").disabled = true;
-    refreshChrome({ structure: false });
-    if (saveFirst && !(await save())) throw new Error("Could not save the current map; it remains open.");
+    if (!workspace) refreshChrome({ structure: false });
+    if (saveFirst && !(await saveDraft())) throw new Error("Could not save the current map; it remains open.");
     const response = await studioFetch(`${import.meta.env.BASE_URL}api/projects`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(values)
     });
@@ -4868,6 +4853,7 @@ async function createNewGame(saveFirst = false) {
       throw new Error("The new game response has an invalid identity. Check Open Game before retrying.");
     }
     const design = generic.validateFloorDocument(payload.document);
+    if (workspace) return openWorkspace(payload);
     const assets = await loadProjectAssets(payload.projectId, payload.model);
     applyDesign({ projectId: payload.projectId, mapId: payload.mapId }, payload, design, assets, {
       revision: 0, sections: [{ sectionId: `section-${payload.mapId}`, mapId: payload.mapId,
@@ -4880,7 +4866,7 @@ async function createNewGame(saveFirst = false) {
   } finally {
     state.creating = false;
     $("#new-fields").disabled = false;
-    refreshAfterOperation();
+    if (!workspace) refreshAfterOperation();
   }
 }
 
@@ -5506,6 +5492,12 @@ function installDesign(identity, payload, design, assets, sectionData) {
   });
 }
 
+async function verifySkyriders(id) {
+  const suffix = id ? "?id=" + encodeURIComponent(id) : "";
+  const res = await studioFetch(import.meta.env.BASE_URL + "api/skyriders" + suffix, { cache: "no-store" });
+  if (!res.ok || ((await res.json()).id ?? null) !== (id ?? null)) throw new Error("Skyriders project unavailable.");
+}
+
 async function switchToSelected(saveFirst = false) {
   if (state.switching || !state.openSelection) return;
   const { projectId, mapId, canAdopt } = state.openSelection;
@@ -5513,8 +5505,12 @@ async function switchToSelected(saveFirst = false) {
   try {
     state.switching = true;
     $("#open-dialog").querySelectorAll("button, input").forEach(element => { element.disabled = true; });
-    refreshChrome({ structure: false });
-    if (saveFirst && !(await save())) throw new Error("Could not save the current map; it remains open.");
+    if (!workspace) refreshChrome({ structure: false });
+    if (saveFirst && !(await saveDraft())) throw new Error("Could not save the current map; it remains open.");
+    if (state.openSelection.skyriders) {
+      await verifySkyriders(state.openSelection.id);
+      return openWorkspace(state.openSelection);
+    }
     if (canAdopt) {
       const response = await studioFetch(`${mapUrl(identity)}/model/${ASTRAEUM_MODEL}`, { method: "POST" });
       const result = await response.json();
@@ -5524,6 +5520,7 @@ async function switchToSelected(saveFirst = false) {
       }
     }
     const { payload, document: design, assets, sectionData } = await fetchDesign(identity);
+    if (workspace) return openWorkspace(identity);
     applyDesign(identity, payload, design, assets, sectionData);
     $("#open-dialog").close();
   } catch (error) {
@@ -5535,7 +5532,7 @@ async function switchToSelected(saveFirst = false) {
       element.disabled = element.closest(".unsupported") !== null;
     });
     $("#open-selected").disabled = !state.openSelection;
-    refreshAfterOperation();
+    if (!workspace) refreshAfterOperation();
   }
 }
 
@@ -5567,7 +5564,15 @@ async function openFloor() {
       }
     });
   }
-  const remembered = lastOpenMap();
+  const url = new URL(location.href);
+  const projectId = url.searchParams.get("project"), mapId = url.searchParams.get("map");
+  const selected = isProjectMapId(projectId) && isProjectMapId(mapId);
+  if (selected) {
+    url.searchParams.delete("project");
+    url.searchParams.delete("map");
+    history.replaceState(null, "", url);
+  }
+  const remembered = selected ? { projectId, mapId } : lastOpenMap();
   if (remembered) {
     try {
       const { payload, document: design, assets, sectionData } = await fetchDesign(remembered);
@@ -5583,8 +5588,18 @@ async function openFloor() {
   if (remembered) setStatus("Could not reopen the previous level. Opened the default game.", true);
 }
 
-openFloor().catch(error => {
+async function openStudio() {
+  if (!new URL(location.href).searchParams.has("skyriders")) return openFloor();
+  workspace = await import("./skyriders-editor.js");
+  configureProjectNavigation();
+  configurePaletteView();
+  applyPaletteView($("#asset-list"), state.paletteView);
+  $("#open-game").disabled = $("#new-game").disabled = false;
+  await workspace.init();
+}
+
+openStudio().catch(error => {
   $("#save-state").textContent = "Not loaded";
   $("#save-state").className = "save-state dirty";
-  setStatus(`Could not open Floor 1: ${error.message}`, true);
+  setStatus(`Could not open game: ${error.message}`, true);
 });
