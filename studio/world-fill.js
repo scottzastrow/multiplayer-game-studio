@@ -1,4 +1,4 @@
-import { SECTION_SIZE, sectionOrigin, worldToSection } from "./world-coordinates.js";
+import { authoringSpace, SECTION_SIZE, sectionOrigin, worldToSection } from "./world-coordinates.js";
 import { isTerrainBrushAsset, planTerrainStroke, terrainRectangle } from "./world-terrain.js";
 
 const MAX_PLACEMENTS = 8192;
@@ -54,7 +54,9 @@ export function planFill(sections, rectangle, options) {
   if (![x, y, width, height, x + width, y + height].every(Number.isSafeInteger) || width < 1 || height < 1) {
     throw new RangeError("Drag a finite rectangle with a positive size.");
   }
-  const first = worldToSection(x, y), last = worldToSection(x + width - 1, y + height - 1);
+  const { locate, boundsOf: extent } = authoringSpace(sections, assetCatalog);
+  const first = locate(x, y), last = locate(x + width - 1, y + height - 1);
+  if (first.outside || last.outside) throw new RangeError("Rectangle exceeds the panorama.");
   const sectionCount = (last.gridX - first.gridX + 1) * (last.gridY - first.gridY + 1);
   if (sectionCount > 2) throw new RangeError("Rectangle exceeds the two-section working set.");
   if ((isTerrainBrushAsset(asset) || borderAsset) && [x, y, width, height].some(value => value % 32)) {
@@ -77,7 +79,8 @@ export function planFill(sections, rectangle, options) {
       if (document.id !== section.mapId || document.cellSize !== 32) throw new TypeError("Incompatible section identity.");
       validate(structuredClone(document));
       const origin = sectionOrigin(gx, gy);
-      if (Math.min(x + width, origin.x + SECTION_SIZE) > origin.x + document.bounds.width ||
+      const edge = origin.x + extent(section).width;
+      if ((gx === last.gridX ? x + width : origin.x + SECTION_SIZE) > edge ||
           Math.min(y + height, origin.y + SECTION_SIZE) > origin.y + document.bounds.height) {
         throw new RangeError(`Section (${gx}, ${gy}): rectangle is outside the saved map bounds.`);
       }
@@ -99,16 +102,16 @@ export function planFill(sections, rectangle, options) {
     return { x: object.transform.x - definition.pivot.x, y: object.transform.y - definition.pivot.y,
       width: definition.size.width, height: definition.size.height };
   };
-  const occupancy = new Map(working.map(section => [section.sectionId, section.document.objects.map(object =>
+  const occupancy = new Map(working.map(section => [section.sectionId, section.document.objects.filter(object => !object.scrollingBackground).map(object =>
     ({ layer: object.layer, ...boundsOf(object) }))]));
   const counters = new Map();
   const add = (id, px, py, border) => {
     if (++proposed > MAX_PLACEMENTS) throw new RangeError("Fill exceeds the 8192-placement preview limit.");
     const definition = assetCatalog[id];
-    const local = worldToSection(px, py);
+    const local = locate(px, py);
     const section = working.find(item => item.gridX === local.gridX && item.gridY === local.gridY);
     if (!section) throw new TypeError("Placement targets a missing section.");
-    if (local.x + definition.size.width > section.document.bounds.width ||
+    if (local.x + definition.size.width > extent(section).width ||
         local.y + definition.size.height > section.document.bounds.height) {
       // Artwork never straddles ownership boundaries; the preview reports unused seam slots.
       seamSkipped++;

@@ -21,6 +21,11 @@ import * as fill from "../world-fill.js";
 import * as coordinates from "../world-coordinates.js";
 import * as identity from "../project-identity.js";
 import { importedAssetDefinition } from "../project-assets.js";
+import * as importedCollision from "../imported-collision.js";
+import * as colliderPreview from "../src/collider-preview.js";
+import { panoramaEditor, panelGuides } from "../src/panorama-editor.js";
+import { hasVisualMaster } from "../extensions/panorama-visual.js";
+import { prepareHeatArtwork } from "../extensions/heat-artwork.js";
 
 register("./public-runtime-loader.mjs", import.meta.url);
 const { createLocalGame } = await import("@multiplayer-game/local-preview");
@@ -226,11 +231,12 @@ function editor(model) {
   let fetchHandler = async () => { throw new Error("Unexpected editor fixture request."); };
   const sandbox = createContext({
     ...browser, towerProject, generic, towerRender, towerEncounterTuning, towerSettings, towerLightingSettings,
-    ...boundaries, ...terrain, ...paint, ...fill, ...coordinates, ...identity,
+    ...boundaries, ...terrain, ...paint, ...fill, ...coordinates, ...identity, ...importedCollision, ...colliderPreview,
     fetch: (...args) => fetchHandler(...args),
     createTowerInteractionState,
     RUNTIME_MAP_CELL_SIZE: 32, RUNTIME_MAX_MAP_DIMENSION: 2048, MAX_MAP_OBJECTS: 4096,
     countSectionExportObjects,
+    prepareHeatArtwork, panoramaEditor, panelGuides, hasVisualMaster,
     CustomEvent: class { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } },
     ARTWORK_CREDIT: "", structuredClone, TextEncoder, console,
     URL: { createObjectURL: () => "blob:fixture", revokeObjectURL() {} }, setTimeout,
@@ -294,6 +300,304 @@ function editor(model) {
   const resetFrame = () => { $("#map-canvas").getContext().calls.length = 0; };
   return { ...api, $, tool, asset, drag, key, activate, documents, outline, resetFrame, sandbox,
     setFetch(handler) { fetchHandler = handler; } };
+}
+
+{
+  const { $, state, refreshChrome } = editor(generic);
+  const number = $("#player-starting-lives"), infinite = $("#player-infinite-lives");
+  assert.equal(number.type, "number");
+  assert.equal(number.min, "1");
+  assert.equal(number.step, "1");
+  assert.equal(number.value, "3");
+  const change = value => { number.value = String(value); number.dispatch("change"); };
+  change(1);
+  assert.equal(state.document.playerLives.count, 1);
+  $("#undo").click();
+  assert.equal(number.value, "3");
+  $("#redo").click();
+  assert.equal(number.value, "1");
+  infinite.checked = true; infinite.dispatch("change");
+  assert.equal(number.disabled, true);
+  assert.equal(number.value, "1");
+  infinite.checked = false; infinite.dispatch("change");
+  assert.equal(number.disabled, false);
+  assert.equal(number.value, "1");
+  for (const invalid of ["", "0", "-1", "1.5"]) {
+    change(invalid);
+    assert.equal(state.document.playerLives.count, 1);
+    assert.match($("#status").textContent, /Starting lives were not changed/);
+  }
+  $("#player-sprite-player").value = "1"; $("#player-sprite-player").dispatch("change");
+  assert.equal(number.value, "3", "Player 2 defaults independently even while inheriting Player 1 artwork");
+  change(7); infinite.checked = true; infinite.dispatch("change");
+  assert.deepEqual(JSON.parse(JSON.stringify(state.document.player2Lives)), { count: 7, infinite: true });
+  $("#player-sprite-player").value = "0"; $("#player-sprite-player").dispatch("change");
+  assert.equal(number.value, "1");
+  assert.equal(infinite.checked, false);
+  const root = state.sections[0];
+  const east = { sectionId: "east", mapId: "apply-east", gridX: 1, gridY: 0,
+    document: generic.createEmptyLevelDocument("apply-east", "East") };
+  state.archivedSections = [root]; state.sections = [east]; state.activeSectionId = "east"; state.document = east.document;
+  refreshChrome();
+  change(3);
+  assert.equal(root.document.playerLives.count, 3, "an archived root still owns the level player settings");
+  assert.equal(state.document.playerLives, undefined, "editing another section never forks the root lives settings");
+  console.log("Player Settings: native number shape/minimum, Undo/Redo, invalid values, Infinite retention, independent Player 2 and archived-root ownership passed.");
+}
+
+{
+  const e = editor(generic);
+  const { $, state } = e;
+  const assetId = `asset-${"a".repeat(64)}`;
+  const record = { assetId, name: "Imported prop", category: "prop", width: 32, height: 32,
+    author: "Fixture artist", source: "Fixture", sha256: "a".repeat(64) };
+  e.activateAssetCatalog(state.model, {
+    catalog: { ...generic.ASSET_CATALOG, [assetId]: importedAssetDefinition(record, state.model) },
+    records: [record], images: { [assetId]: { naturalWidth: 32, naturalHeight: 32 } }
+  });
+  e.configurePalette();
+  e.refreshChrome();
+  assert.equal($("#delete-asset").disabled, true);
+  const select = id => $(`.asset-card[data-asset-id="${id}"]`).dispatch("keydown", { code: "Enter" });
+  select("generic-block");
+  assert.equal($("#delete-asset").disabled, true, "built-in assets cannot be deleted");
+  select(assetId);
+  assert.equal($("#delete-asset").disabled, false);
+  $("#delete-asset").click();
+  assert.equal($("#asset-delete-dialog").open, true);
+  $("#asset-delete-cancel").click();
+  assert.equal($("#asset-delete-dialog").open, false);
+  assert.equal(state.importedAssets.length, 1);
+  let requested = false;
+  e.setFetch(async (url, options) => {
+    assert.equal(url, `/api/projects/apply-project/assets/${assetId}`);
+    assert.equal(options.method, "DELETE");
+    requested = true;
+    return { ok: true };
+  });
+  $("#delete-asset").click();
+  $("#asset-delete-form").dispatch("submit");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requested, true);
+  assert.equal($("#asset-delete-dialog").open, false);
+  assert.equal($("#delete-asset").disabled, true);
+  assert.equal(state.importedAssets.length, 0);
+  assert.equal(state.assetCatalog[assetId], undefined);
+  console.log("Delete Asset: selection, built-in protection, cancel and confirmed palette removal passed.");
+}
+
+for (const model of [generic, towerProject]) {
+  const e = editor(model), { $, state } = e;
+  const record = { assetId: `asset-${"c".repeat(64)}`, name: "Padded PNG", category: "prop", format: "png",
+    width: 256, height: 128, collision: { x: 32, y: 32, width: 192, height: 64 } };
+  const asset = importedAssetDefinition(record, state.model);
+  e.activateAssetCatalog(state.model, { catalog: { ...model.ASSET_CATALOG, [record.assetId]: asset },
+    records: [record], images: { [record.assetId]: { naturalWidth: 256, naturalHeight: 128 } } });
+  e.configurePalette();
+  $(`.asset-card[data-asset-id="${record.assetId}"]`).dispatch("keydown", { code: "Enter" });
+  e.drag([[512, 512], [512, 512]]);
+  assert.equal(state.document.objects.length, 1, "registered Paint controller places one PNG");
+  assert.deepEqual(state.document.objects[0].collision, asset.defaultCollision, "paint inherits imported Solid default");
+  e.tool("select");
+  e.drag([[528, 528], [528, 528]]);
+  assert.equal($("#object-collision").checked, true);
+  const object = state.document.objects[0], initialRect = model.collisionRect(object);
+  $("#object-collider-y").value = "40"; $("#object-collider-y").dispatch("change");
+  assert.equal(model.collisionRect(state.document.objects[0]).y, initialRect.y + 8);
+  $("#object-width").value = "512"; $("#object-width").dispatch("change");
+  assert.equal(state.document.objects[0].collision.width, 384);
+  assert.deepEqual(asset.defaultCollision, object.collision, "Inspector doesn't change catalog default");
+  $("#duplicate-selection").click();
+  assert.equal(state.document.objects.length, 2);
+  const copy = state.document.objects[1];
+  assert.deepEqual(copy.collision, state.document.objects[0].collision);
+  assert.equal(model.collisionRect(copy).x - model.collisionRect(state.document.objects[0]).x,
+    copy.transform.x - state.document.objects[0].transform.x, "collider moves with duplicated artwork's snapped displacement");
+  $("#delete-object").click();
+  assert.equal(state.document.objects.length, 1);
+  $("#undo").click();
+  assert.equal(state.document.objects.length, 2, "undo restores PNG with its collider");
+  state.selectedIds = new Set([state.document.objects[0].id]); e.refreshChrome();
+  $("#object-width").value = "257"; $("#object-width").dispatch("change");
+  $("#object-x").value = "0"; $("#object-x").dispatch("change");
+  assert.ok(Number.isInteger(state.document.objects[0].transform.x), "odd PNG widths keep whole-pixel transforms at the edge");
+  assert.ok(model.objectBounds(state.document.objects[0], { ...model.ASSET_CATALOG, [record.assetId]: asset }).x >= 0);
+  console.log(`${state.model}: registered PNG placement, Inspector override/resize, duplicate/delete and Undo preserve attached collision.`);
+}
+
+for (const model of [generic, towerProject]) {
+  const e = editor(model), { $, state } = e;
+  const record = { assetId: `asset-${"d".repeat(64)}`, name: "Two-part rock", category: "prop", format: "png",
+    width: 256, height: 128, collision: { x: 32, y: 64, width: 192, height: 48 } };
+  const asset = importedAssetDefinition(record, state.model);
+  const catalog = { ...model.ASSET_CATALOG, [record.assetId]: asset };
+  e.activateAssetCatalog(state.model, { catalog, records: [record],
+    images: { [record.assetId]: { naturalWidth: 256, naturalHeight: 128 } } });
+  const create = (id, assetId, transform, order) => model === generic
+    ? model.createDesignObject(id, assetId, transform, order, catalog)
+    : model.createDesignObject(id, assetId, transform, order, {}, catalog);
+  const rock = create("rock", record.assetId, { x: 256 + asset.pivot.x, y: 256 + asset.pivot.y }, 0);
+  rock.attachedColliders = [
+    { id: "box-1", x: 96 - asset.pivot.x, y: 32 - asset.pivot.y, width: 80, height: 64 },
+    { id: "box-2", x: 184 - asset.pivot.x, y: 16 - asset.pivot.y, width: 40, height: 28 }
+  ];
+  const standalone = create("standalone", model === generic ? "generic-collision" : "collision-box",
+    { x: 832, y: 512 }, 1);
+  state.document = model.validateFloorDocument({ ...state.document, objects: [rock, standalone] }, catalog);
+  state.sections[0].document = state.document;
+  state.snap = false;
+  e.tool("select");
+  const selectBox = id => $("#object-collider-list").dispatch("click", {
+    target: { closest: () => ({ dataset: { colliderId: id } }) }
+  });
+  const geometry = object => model.placementColliders(object);
+  const rectOf = (object, id) => geometry(object).find(rect => rect.id === id);
+  const assertBoxRendering = (object, id) => {
+    e.resetFrame();
+    e.render();
+    const calls = $("#map-canvas").getContext().calls;
+    const fills = calls.filter(call => call.method === "fillRect" && call.fillStyle === "#db718240");
+    const boxes = state.document.objects.flatMap(geometry);
+    assert.equal(fills.length, boxes.length, "each stock, attached and standalone box gets exactly one red fill");
+    for (const box of boxes) {
+      const args = [box.x, box.y, box.width, box.height];
+      assert.ok(fills.some(call => JSON.stringify(call.args) === JSON.stringify(args)));
+      assert.ok(calls.some(call => call.method === "strokeRect" && call.strokeStyle === "#ff6670" &&
+        JSON.stringify(call.args) === JSON.stringify(args)), "every box uses the same solid red border");
+    }
+    const selected = rectOf(object, id);
+    assert.deepEqual(fills.at(-1).args, [selected.x, selected.y, selected.width, selected.height],
+      "the selected collider draws last so overlapping boxes cannot cover its handles");
+    const handles = calls.filter(call => call.method === "fillRect" && call.fillStyle === "#ff6670");
+    assert.deepEqual(handles.map(call => call.args),
+      colliderPreview.boxResizeHandles(selected).map(handle => [handle.x - 4, handle.y - 4, 8, 8]),
+      "only the selected box has the same eight screen-sized red handles");
+    assert.ok(!calls.some(call => call.method === "strokeRect" && call.strokeStyle === "#ffcc55"),
+      "collider editing hides the artwork selection and resize handles");
+  };
+  e.resetFrame();
+  e.render();
+  assert.equal($("#map-canvas").getContext().calls.filter(call =>
+    call.method === "fillRect" && call.fillStyle === "#db718240").length, 4,
+  "stock, attached and standalone boxes are visible before anything is selected");
+  assert.equal(state.selectedIds.size, 0);
+  for (const initialSelection of ["nothing", "artwork"]) {
+    if (initialSelection === "artwork") {
+      e.drag([[270, 270], [270, 270]]);
+      e.resetFrame();
+      e.render();
+      assert.equal($("#map-canvas").getContext().calls.filter(call =>
+        call.method === "strokeRect" && call.strokeStyle === "#ffcc55" &&
+        call.args[2] === 8 && call.args[3] === 8).length, 8, "artwork selection restores its eight yellow handles");
+      assert.equal(state.selectedId, rock.id);
+      assert.equal(state.colliderEditMode, false, "clicking outside boxes returns to artwork selection");
+    }
+    const before = JSON.parse(JSON.stringify(state.document));
+    const undoCount = state.undo.length;
+    e.drag([[336, 344], [336, 344]]);
+    assert.equal(state.selectedId, rock.id);
+    assert.equal(state.colliderEditMode, true, `first click from ${initialSelection} enters collider editing`);
+    assert.equal(state.selectedColliderId, "primary");
+    assert.equal(JSON.stringify(state.document), JSON.stringify(before), "selection changes no geometry");
+    assert.equal(state.undo.length, undoCount, "selection adds no undo entry");
+    assertBoxRendering(state.document.objects[0], "primary");
+    e.drag([[384, 320], [384, 325]]);
+    const expected = structuredClone(before);
+    expected.objects[0].collision.y += 5;
+    expected.objects[0].collision.height -= 5;
+    assert.equal(JSON.stringify(state.document), JSON.stringify(expected),
+      `top-center drag from ${initialSelection} changes only the stock top, not artwork or other boxes`);
+    assert.equal(state.undo.length, undoCount + 1);
+    $("#undo").click();
+    assert.equal(JSON.stringify(state.document), JSON.stringify(before));
+  }
+  e.drag([[270, 270], [270, 270]]);
+  const beforeArtworkResize = JSON.parse(JSON.stringify(state.document));
+  e.drag([[512, 384], [640, 448]]);
+  assert.deepEqual(state.document.objects[0].size, { width: 384, height: 192 },
+    "artwork remains selectable with working proportional resize handles");
+  assert.deepEqual(state.document.objects[0].collision,
+    Object.fromEntries(Object.entries(beforeArtworkResize.objects[0].collision).map(([key, value]) => [key, value * 1.5])));
+  $("#undo").click();
+  assert.equal(JSON.stringify(state.document), JSON.stringify(beforeArtworkResize));
+  e.drag([[700, 700], [700, 700]]);
+  e.drag([[460, 282], [460, 282]]);
+  assert.equal(state.colliderEditMode, true);
+  assert.equal(state.selectedColliderId, "box-2", "an attached box also enters collider editing directly from no selection");
+  e.drag([[336, 344], [336, 344]]);
+  assert.equal($("#object-collider-list").children.length, 3, "existing stock and attached boxes need no reimport");
+  for (const id of ["primary", "box-1", "box-2"]) {
+    selectBox(id);
+    assertBoxRendering(state.document.objects[0], id);
+    for (const [hx, hy] of [[-1, 0], [1, 0], [0, -1], [0, 1],
+      [-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {
+      const before = JSON.parse(JSON.stringify(state.document));
+      const rect = rectOf(before.objects[0], id);
+      const from = [rect.x + (hx + 1) * rect.width / 2, rect.y + (hy + 1) * rect.height / 2];
+      const delta = [hx ? hx * 7 : hy ? 0 : 7, hy ? hy * 5 : hx ? 0 : 5];
+      const undoCount = state.undo.length;
+      e.drag([from, [from[0] + delta[0], from[1] + delta[1]]]);
+      const edited = JSON.parse(JSON.stringify(state.document));
+      assert.equal(state.selectedColliderId, id, "Inspector-selected overlapping box retains gesture ownership");
+      assert.equal(state.undo.length, undoCount + 1, "one gesture is one Undo entry");
+      const expected = importedCollision.dragCollider(rect, { x: delta[0], y: delta[1] },
+        { kind: hx || hy ? "resize" : "move", direction: { x: hx, y: hy } },
+        model.objectBounds(before.objects[0], catalog));
+      assert.deepEqual(rectOf(edited.objects[0], id), expected);
+      if (hx) assert.equal(hx < 0 ? expected.x + expected.width : expected.x,
+        hx < 0 ? rect.x + rect.width : rect.x, "the opposite horizontal edge is fixed");
+      if (hy) assert.equal(hy < 0 ? expected.y + expected.height : expected.y,
+        hy < 0 ? rect.y + rect.height : rect.y, "the opposite vertical edge is fixed");
+      assert.deepEqual(geometry(edited.objects[0]).filter(box => box.id !== id),
+        geometry(before.objects[0]).filter(box => box.id !== id), "both unselected boxes stay fixed");
+      assert.deepEqual(edited.objects[0].transform, before.objects[0].transform);
+      assert.deepEqual(edited.objects[1], before.objects[1], "standalone stays independent");
+      $("#undo").click();
+      assert.equal(JSON.stringify(state.document), JSON.stringify(before));
+      $("#redo").click();
+      assert.equal(JSON.stringify(state.document), JSON.stringify(edited));
+      $("#undo").click();
+    }
+  }
+  selectBox("primary");
+  e.drag([[352, 288], [352, 288]]);
+  assert.equal(state.selectedColliderId, "box-1", "canvas picks another box on its distinct edge");
+  const beforeHiddenHandle = JSON.stringify(state.document);
+  e.drag([[518, 390], [540, 412]]);
+  assert.equal(JSON.stringify(state.document), beforeHiddenHandle, "hidden artwork handles cannot resize art in collider mode");
+  e.drag([[848, 528], [848, 528]]);
+  assert.equal(state.selectedId, "standalone", "clicking a standalone immediately selects it");
+  assertBoxRendering(state.document.objects[1], "primary");
+  e.drag([[864, 544], [960, 608]]);
+  assert.deepEqual(model.collisionRect(state.document.objects[1]), { x: 832, y: 512, width: 128, height: 96 });
+  e.drag([[700, 700], [700, 700]]);
+  e.drag([[944, 592], [944, 592]]);
+  assert.equal(state.selectedId, "standalone", "selection uses the resized box, not its original 32px footprint");
+  for (const [hx, hy] of [[-1, 0], [1, 0], [0, -1], [0, 1],
+    [-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {
+    const before = JSON.parse(JSON.stringify(state.document));
+    const rect = rectOf(before.objects[1], "primary");
+    const from = [rect.x + (hx + 1) * rect.width / 2, rect.y + (hy + 1) * rect.height / 2];
+    const delta = [hx ? hx * 9 : hy ? 0 : 9, hy ? hy * 7 : hx ? 0 : 7];
+    e.drag([from, [from[0] + delta[0], from[1] + delta[1]]]);
+    const expected = importedCollision.dragCollider(rect, { x: delta[0], y: delta[1] },
+      { kind: hx || hy ? "resize" : "move", direction: { x: hx, y: hy } }, { x: 0, y: 0, ...state.document.bounds });
+    assert.deepEqual(rectOf(state.document.objects[1], "primary"), expected);
+    assert.equal(JSON.stringify(state.document.objects[0]), JSON.stringify(before.objects[0]), "standalone edit leaves rock unchanged");
+    $("#undo").click();
+    assert.equal(JSON.stringify(state.document), JSON.stringify(before));
+  }
+  state.layers.collision.locked = true;
+  e.refreshChrome();
+  const locked = JSON.stringify(state.document);
+  e.drag([[960, 608], [1000, 650]]);
+  assert.equal(JSON.stringify(state.document), locked, "locked standalone boxes cannot be resized");
+  state.layers.props.locked = true;
+  e.drag([[700, 700], [700, 700]]);
+  e.drag([[336, 344], [336, 354]]);
+  assert.equal(state.selectedIds.size, 0, "locked artwork cannot be selected through its colliders");
+  assert.equal(JSON.stringify(state.document), locked, "locked imported colliders cannot be edited");
+  console.log(`${state.model}: stock, attached and standalone canvas edges/corners/move, overlap selection and per-gesture Undo/Redo passed.`);
 }
 
 {

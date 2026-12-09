@@ -248,9 +248,9 @@ function drawCollisionBox(context, bounds) {
 }
 
 /** Draws one asset with its pivot at `transform`; also used for palette previews. */
-export function drawAsset(context, artwork, assetId, transform, { alpha = 1, assetCatalog = ASSET_CATALOG } = {}) {
+export function drawAsset(context, artwork, assetId, transform, { alpha = 1, assetCatalog = ASSET_CATALOG, size, collision } = {}) {
   const asset = assetCatalog[assetId];
-  const bounds = objectBounds({ assetId, transform }, assetCatalog);
+  const bounds = objectBounds({ assetId, transform, size, collision }, assetCatalog);
   context.save();
   context.globalAlpha *= alpha * asset.alpha;
   if (asset.type === "collision") {
@@ -320,7 +320,8 @@ export function drawDesign(context, artwork, design, { grid, mode = "play",
   context.fillRect(0, 0, design.bounds.width, design.bounds.height);
   drawTerrainAndAlignedWalls(context, artwork, design, visible, sampleCell);
   const ordered = renderOrder(design);
-  const draw = object => drawAsset(context, artwork, object.assetId, object.transform, { assetCatalog });
+  const draw = object => drawAsset(context, artwork, object.assetId, object.transform,
+    { assetCatalog, size: object.size, collision: object.collision });
   // Off-grid walls cannot join the dual-grid autotile, so they use the solid-wall tile
   // at their own rectangle (never the floor tile).
   for (const object of ordered) {

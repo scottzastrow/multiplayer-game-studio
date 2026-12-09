@@ -1,4 +1,4 @@
-import { SECTION_SIZE, worldToSection, sectionOrigin } from "./world-coordinates.js";
+import { authoringSpace, SECTION_SIZE, worldToSection, sectionOrigin } from "./world-coordinates.js";
 
 export const TERRAIN_CELL_SIZE = 32;
 const MAX_STROKE_CELLS = 2 * (SECTION_SIZE / TERRAIN_CELL_SIZE) ** 2;
@@ -118,6 +118,7 @@ export function extendTerrainStroke(stroke, point) {
 export function planTerrainStroke(sections, cells, { assetId, assetCatalog, layerState, createObject, validate }) {
   const asset = assetCatalog[assetId];
   if (!isTerrainBrushAsset(asset)) throw new TypeError("Select a compatible single-cell terrain asset.");
+  const { locate, boundsOf: extent } = authoringSpace(sections, assetCatalog);
   const byPosition = new Map();
   const ids = new Set();
   for (const section of sections) {
@@ -132,7 +133,7 @@ export function planTerrainStroke(sections, cells, { assetId, assetCatalog, laye
     if (![cell.x, cell.y].every(value => Number.isSafeInteger(value) && value % TERRAIN_CELL_SIZE === 0)) {
       throw new RangeError("Stroke cells must be on the continuous 32px world grid.");
     }
-    const local = worldToSection(cell.x, cell.y);
+    const local = locate(cell.x, cell.y);
     const section = byPosition.get(`${local.gridX},${local.gridY}`);
     const label = `Section (${local.gridX}, ${local.gridY})`;
     if (!section?.document) throw new TypeError(`${label} is missing or unloaded; no sections were changed.`);
@@ -154,7 +155,7 @@ export function planTerrainStroke(sections, cells, { assetId, assetCatalog, laye
       }
       validate(structuredClone(original));
       for (const local of locations.values()) {
-        if (local.x + TERRAIN_CELL_SIZE > original.bounds.width ||
+        if (local.x + TERRAIN_CELL_SIZE > extent(section).width ||
             local.y + TERRAIN_CELL_SIZE > original.bounds.height) {
           throw new RangeError("Terrain cell is outside the saved map bounds; expand the map explicitly before painting there.");
         }

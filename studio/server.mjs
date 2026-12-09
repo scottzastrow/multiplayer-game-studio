@@ -16,6 +16,7 @@ import { ASSET_CATALOG } from "../games/astraeum-tower/src/catalog.js";
 import { ASTRAEUM_PROJECT_ID, ASTRAEUM_FLOOR_1_MAP_ID, ASTRAEUM_MODEL, isProjectMapId } from "./project-identity.js";
 import * as generic from "../games/generic-grid-v1/src/project.js";
 import { parseAssetUpload, sha256, validateImportFields } from "./asset-import.js";
+import { validateImageCollider } from "./imported-collision.js";
 import { importedAssetDefinition } from "./project-assets.js";
 import { sectionOrigin } from "./world-coordinates.js";
 import { validatePlayableBoundaryForSections } from "./playable-boundaries.js";
@@ -200,6 +201,9 @@ function openWorkspace(databasePath, gamesDirectory) {
       if (!database.prepare("PRAGMA table_info(maps)").all().some(column => column.name === "model")) {
         database.exec("ALTER TABLE maps ADD COLUMN model TEXT");
       }
+      if (!database.prepare("PRAGMA table_info(project_assets)").all().some(column => column.name === "collision_json")) {
+        database.exec("ALTER TABLE project_assets ADD COLUMN collision_json TEXT");
+      }
       if (!database.prepare("PRAGMA table_info(maps)").all().some(column => column.name === "deleted_at")) {
         database.exec("ALTER TABLE maps ADD COLUMN deleted_at TEXT");
       }
@@ -300,7 +304,7 @@ function openWorkspace(databasePath, gamesDirectory) {
     SELECT report_json FROM migrations WHERE project_id = ? AND map_id = ? AND status = 'failed' ORDER BY id DESC LIMIT 1
   `);
   const projectAssetRows = database.prepare(`
-    SELECT a.project_id, a.asset_id, a.import_id, a.source_path, a.direction, a.width, a.height, a.sha256,
+    SELECT a.project_id, a.asset_id, a.import_id, a.source_path, a.direction, a.width, a.height, a.sha256, a.collision_json,
       i.name AS import_name, i.category, i.author, i.source, i.source_filename,
       i.metadata_sha256, i.archive_sha256, i.created_at
     FROM project_assets a JOIN project_asset_imports i USING (project_id, import_id)
@@ -413,7 +417,9 @@ function openWorkspace(databasePath, gamesDirectory) {
     for (const row of projectAssetRows.all(projectId)) {
       const record = {
         ...row,
-        name: row.direction ? `${row.import_name} · ${row.direction}` : row.import_name
+        collision: row.collision_json ? JSON.parse(row.collision_json) : null,
+        name: row.direction ? `${row.import_name} · ${row.direction}` : row.import_name,
+        format: row.source_path.toLowerCase().endsWith(".gif") ? "gif" : "png"
       };
       catalog[row.asset_id] = importedAssetDefinition(record, model);
     }
@@ -431,9 +437,11 @@ function openWorkspace(databasePath, gamesDirectory) {
       source: row.source,
       sourceFilename: row.source_filename,
       sourcePath: row.source_path,
+      format: row.source_path.toLowerCase().endsWith(".gif") ? "gif" : "png",
       direction: row.direction,
       width: row.width,
       height: row.height,
+      collision: row.collision_json ? JSON.parse(row.collision_json) : null,
       sha256: row.sha256,
       metadataSha256: row.metadata_sha256,
       archiveSha256: row.archive_sha256,
@@ -450,9 +458,9 @@ function openWorkspace(databasePath, gamesDirectory) {
     return bytes;
   }
 
-  function sendPng(response, bytes) {
+  function sendImage(response, bytes, format) {
     response.writeHead(200, {
-      "content-type": "image/png",
+      "content-type": format === "gif" ? "image/gif" : "image/png",
       "content-length": bytes.length,
       "cache-control": "no-store",
       "x-content-type-options": "nosniff"
@@ -649,6 +657,11 @@ function openWorkspace(databasePath, gamesDirectory) {
     const fields = validateImportFields(input);
     const bytes = decodeUpload(input.data);
     const upload = parseAssetUpload(input.filename, bytes);
+    const collider = input.collision ?? null;
+    if (collider !== null && (upload.archive || upload.images.length !== 1 || upload.images[0].format !== "png")) {
+      throw new TypeError("Collision defaults are supported only for individual PNG imports.");
+    }
+    validateImageCollider(collider, upload.images[0]);
     const hashes = upload.images.map(image => sha256(image.bytes));
     if (new Set(hashes).size !== hashes.length) {
       const error = new Error("The upload contains duplicate image bytes; no assets were imported.");
@@ -676,7 +689,7 @@ function openWorkspace(databasePath, gamesDirectory) {
     mkdirSync(temporaryDirectory);
     try {
       for (const image of imageRecords) {
-        writeFileSync(resolve(temporaryDirectory, `${image.assetId}.png`), image.bytes, { flag: "wx" });
+        writeFileSync(resolve(temporaryDirectory, `${image.assetId}.${image.format ?? "png"}`), image.bytes, { flag: "wx" });
       }
       writeFileSync(resolve(temporaryDirectory, "source-metadata.json"), upload.metadataBytes, { flag: "wx" });
       database.exec("BEGIN IMMEDIATE");
@@ -697,11 +710,11 @@ function openWorkspace(databasePath, gamesDirectory) {
         .run(projectId, importId, fields.name, fields.category, fields.author, fields.source,
           upload.filename, upload.metadataBytes, sha256(upload.metadataBytes), upload.archiveHash, createdAt);
       const insertAsset = database.prepare(`INSERT INTO project_assets
-        (project_id, asset_id, import_id, source_path, direction, width, height, sha256)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+        (project_id, asset_id, import_id, source_path, direction, width, height, sha256, collision_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const image of imageRecords) {
         insertAsset.run(projectId, image.assetId, importId, image.path, image.direction,
-          image.width, image.height, image.sha256);
+          image.width, image.height, image.sha256, collider ? JSON.stringify(collider) : null);
       }
       renameSync(temporaryDirectory, finalDirectory);
       published = true;
@@ -1161,6 +1174,11 @@ function openWorkspace(databasePath, gamesDirectory) {
           const document = input.action === "duplicate" ? { ...original, id: mapId, name }
             : source.model === generic.MODEL ? generic.createEmptyLevelDocument(mapId, name)
             : createEmptyLevelDocument(mapId, name);
+          if (input.action === "duplicate" && source.model === generic.MODEL) {
+            document.objects = original.objects.map(object => object.heatReceiver?.background?.mapId === original.id
+              ? { ...object, heatReceiver: { ...object.heatReceiver,
+                background: { ...object.heatReceiver.background, mapId } } } : object);
+          }
           saveMap.run(projectId, mapId, JSON.stringify(document), now, source.model);
         }
       } else if (input.action === "start") {
@@ -1318,7 +1336,7 @@ function openWorkspace(databasePath, gamesDirectory) {
 
   async function handle(request, response) {
     if (request.method === "OPTIONS") {
-      response.writeHead(204, { allow: "GET, PUT, POST, OPTIONS" });
+      response.writeHead(204, { allow: "GET, PUT, POST, DELETE, OPTIONS" });
       response.end();
       return;
     }
@@ -1476,23 +1494,47 @@ function openWorkspace(databasePath, gamesDirectory) {
         return;
       }
       try {
+        if (request.method === "DELETE" && action?.startsWith("asset-")) {
+          database.exec("BEGIN IMMEDIATE");
+          try {
+            // Maps includes archived sections and deleted levels that can be restored.
+            // Inspect all string values to cover optional asset slots as well as objects.
+            const inUse = database.prepare(`SELECT 1 FROM maps AS m, json_tree(m.document_json) AS value
+              WHERE m.project_id = ? AND value.type = 'text' AND value.atom = ? LIMIT 1`).get(projectId, action);
+            if (inUse) {
+              database.exec("ROLLBACK");
+              send(response, 409, { error: "This asset is still used in a saved level. Remove its placements or player assignment and save first. Check archived sections and deleted levels too." });
+              return;
+            }
+            // Keep the original import bytes and provenance. Remove only the selected catalog entry.
+            database.prepare("DELETE FROM project_assets WHERE project_id = ? AND asset_id = ?").run(projectId, action);
+            database.exec("COMMIT");
+          } catch (error) {
+            database.exec("ROLLBACK");
+            throw error;
+          }
+          response.writeHead(204);
+          response.end();
+          return;
+        }
         if (request.method === "GET" && !action) {
           send(response, 200, { assets: rowsForProjectAssets(projectId) });
           return;
         }
         if (request.method === "GET" && action?.startsWith("asset-")) {
-          const row = database.prepare("SELECT import_id, sha256 FROM project_assets WHERE project_id = ? AND asset_id = ?")
+          const row = database.prepare("SELECT import_id, sha256, source_path FROM project_assets WHERE project_id = ? AND asset_id = ?")
             .get(projectId, action);
           if (!row) {
             send(response, 404, { error: "Imported image not found in this project." });
             return;
           }
           const assetsDirectory = projectAssetsDirectory(projectId);
-          const file = resolve(assetsDirectory, row.import_id, `${action}.png`);
+          const format = row.source_path.toLowerCase().endsWith(".gif") ? "gif" : "png";
+          const file = resolve(assetsDirectory, row.import_id, `${action}.${format}`);
           if (relative(assetsDirectory, file).startsWith("..")) throw new Error("Imported image path escaped the project.");
           const bytes = readFileSync(file);
           if (sha256(bytes) !== row.sha256) throw new Error("Imported image bytes no longer match their recorded SHA-256 hash.");
-          sendPng(response, bytes);
+          sendImage(response, bytes, format);
           return;
         }
         if (request.method !== "POST" || !["preview", undefined].includes(action)) {
@@ -1521,6 +1563,7 @@ function openWorkspace(databasePath, gamesDirectory) {
               direction: image.direction,
               width: image.width,
               height: image.height,
+              format: image.format ?? "png",
               data: image.bytes.toString("base64")
             }))
           });

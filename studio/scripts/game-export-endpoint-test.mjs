@@ -217,12 +217,19 @@ try {
   });
   assert.equal(created.status, 201, await created.clone().text());
   const { projectId: genericProjectId, mapId: genericMapId, document: genericDocument } = await created.json();
-  const imported = await jsonRequest(`/api/projects/${genericProjectId}/assets`, {
+  const assetsUrl = `/api/projects/${genericProjectId}/assets`;
+  const importArtwork = () => jsonRequest(assetsUrl, {
     name: "Fixture PNG", category: "prop", author: "Fixture artist", source: "Studio test fixture",
     filename: "fixture.png", data: artwork.toString("base64")
   });
+  const imported = await importArtwork();
   assert.equal(imported.status, 201, await imported.clone().text());
   const genericAssetId = `asset-${hash}`;
+  const deleteArtwork = () => fetch(`${origin}${assetsUrl}/${genericAssetId}`, { method: "DELETE" });
+  assert.equal((await deleteArtwork()).status, 204, "unused imported asset can be deleted");
+  assert.deepEqual(await (await fetch(`${origin}${assetsUrl}`)).json(), { assets: [] });
+  assert.equal((await fetch(`${origin}${assetsUrl}/${genericAssetId}`)).status, 404);
+  assert.equal((await importArtwork()).status, 201, "deleted image can be imported again");
   const genericCatalog = {
     ...generic.ASSET_CATALOG, [genericAssetId]: importedAssetDefinition({
       name: "Fixture PNG", category: "prop", width: record.width, height: record.height,
@@ -241,6 +248,9 @@ try {
     projectId: genericProjectId, model: generic.MODEL, document: genericDocument
   }, "PUT");
   assert.equal(savedGeneric.status, 200, await savedGeneric.clone().text());
+  const blockedDelete = await deleteArtwork();
+  assert.equal(blockedDelete.status, 409);
+  assert.match((await blockedDelete.json()).error, /still used in a saved level/);
   const genericExport = () => jsonRequest(`/api/projects/${genericProjectId}/export-game`, {
     project: "Generic Export Fixture", version: "1.0.0", author: "Fixture author"
   });

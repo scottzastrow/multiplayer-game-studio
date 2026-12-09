@@ -501,8 +501,9 @@ const canvas = {
   remove() { this.removed = true; }, focus() {}
 };
 const oldDocument = globalThis.document, oldWindow = globalThis.window;
+const hud = { dataset: {}, style: {}, setAttribute() {}, remove() {} };
 globalThis.document = {
-  createElement: name => name === "canvas" ? canvas : { remove() {} },
+  createElement: name => name === "canvas" ? canvas : name === "output" ? hud : { remove() {} },
   addEventListener() {}
 };
 globalThis.window = { devicePixelRatio: 1, addEventListener() {} };
@@ -517,11 +518,13 @@ try {
     slots: new Map([["world", { append() {} }], ["controls", { append() {} }]]),
     dispatchInput: input => inputs.push(input)
   });
-  skin.handleSnapshot({ tick: 1, player: { position: { x: 0, y: 1040 } } });
+  skin.handleSnapshot({ tick: 1, player: { position: { x: 0, y: 1040 },
+    state: { hp: 100, maxHp: 100, livesRemaining: 3, gameOver: false, deaths: 0 } } });
   fakeEvents.get("keydown")({ code: "ArrowRight", preventDefault() {} });
   skin.render();
   assert.deepEqual(inputs.at(-1), { type: "move", x: 1, y: 0 });
   assert.equal(canvas.dataset.sectionCount, "2");
+  assert.match(hud.textContent, /Lives: 3/, "lives are visible even without authored heat");
   fakeEvents.get("blur")();
   assert.deepEqual(inputs.at(-1), { type: "move", x: 0, y: 0 });
   skin.dispose();

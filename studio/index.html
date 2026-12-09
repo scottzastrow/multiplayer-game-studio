@@ -21,7 +21,7 @@
               <option value="select">Select</option>
               <option value="paint">Paint</option>
               <option value="fill">Rectangle Fill</option>
-              <option value="boundary">Boundary</option>
+              <option id="editor-boundary-option" value="boundary">Boundary</option>
             </select>
           </label>
           <button id="undo" class="icon-button" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
@@ -61,6 +61,38 @@
             <input id="level-ambient" type="number" min="0" max="100" step="1" value="20">%
           </label>
           <p>Camera zoom and ambient brightness are saved with this level. Larger zoom values show less of the world.</p>
+          <fieldset id="generic-player-sprites" hidden>
+            <legend>Generic Grid player settings</legend>
+            <label for="generic-movement-mode">Movement</label>
+            <select id="generic-movement-mode"><option value="top-down">Top-down (existing movement)</option><option value="side-view">Side-view Jump / Flap</option></select>
+            <div id="generic-jumps-control" hidden>
+              <label for="generic-jumps">Jumps per airtime</label>
+              <select id="generic-jumps"><option value="one">One</option><option value="fixed">Fixed number</option><option value="unlimited">Unlimited</option></select>
+              <label id="generic-jump-count-control" for="generic-jump-count" hidden>Number of jumps<input id="generic-jump-count" type="number" min="2" max="100" step="1" value="2"></label>
+              <p>Left/Right or A/D move, including while flapping. Keyboard Only: Space jumps/flaps. Keyboard + Mouse: right-click jumps/flaps. Valid presses during a wingbeat add the Bump on Jump lift without restarting or queuing animation. Gravity pulls down; landing resets the count. Place Solid blocks or Collision boxes as platforms.</p>
+            </div>
+            <label for="player-sprite-player">Edit and preview player start</label>
+            <select id="player-sprite-player"><option value="0">Player 1</option><option value="1">Player 2</option></select>
+            <div class="player-lives-controls">
+              <label for="player-starting-lives">Starting lives
+                <input id="player-starting-lives" type="number" min="1" step="1" value="3">
+              </label>
+              <label class="check"><input id="player-infinite-lives" type="checkbox"> Infinite</label>
+            </div>
+            <p>Lives belong to the selected player, independently of artwork inheritance. At 0 HP a life is lost; surviving players respawn at full health on the nearest safe solid PNG ledge, or their start. Restart Play resets lives.</p>
+            <label id="player-sprite-inherit-control" hidden><input id="player-sprite-inherit" type="checkbox" checked>Use Player 1 artwork</label>
+            <label for="player-sprite-idle">Idle (standing PNG)</label>
+            <select id="player-sprite-idle"></select>
+            <label for="player-sprite-walk">Walk (animated GIF; faces left, mirrors right)</label>
+            <select id="player-sprite-walk"></select>
+            <label for="player-sprite-flap">Jump / Flap (optional character GIF; one cycle per accepted press)</label>
+            <select id="player-sprite-flap"></select>
+            <label for="generic-bump-on-jump">Bump on Jump <output id="generic-bump-on-jump-value">50%</output></label>
+            <input id="generic-bump-on-jump" type="range" min="20" max="100" step="1" value="50">
+            <p>Level-wide in-cycle lift: 20% = 5, 50% = 6.875, 100% = 10. Initial takeoff is unchanged. Save to keep this setting.</p>
+            <label for="player-sprite-air-idle">Air Idle (optional PNG; soaring between flaps)</label>
+            <select id="player-sprite-air-idle"></select>
+          </fieldset>
           <p id="player-controller-status" data-testid="player-controller-status" role="status"></p>
           <p id="player-settings-note"></p>
           <div class="dialog-actions">
@@ -197,6 +229,15 @@
         </aside>
         <section class="viewport" aria-label="Map viewport">
           <div id="editor-view" class="editor-view">
+            <div id="panorama-tools" role="group" aria-label="Panorama" hidden>
+              <button type="button" id="panorama-settings" class="tool-button" title="Select the background in the Inspector">Backdrop</button>
+              <button type="button" id="panorama-fit" class="tool-button">Fit all</button>
+              <label>Panel <input id="panorama-panel" type="number" min="1" step="1" value="1" aria-label="Go to panel"><span id="panorama-count"></span></label>
+              <label class="toggle" title="Preview heat intensity. Red is warm, yellow is hottest. This does not turn damage on."><input type="checkbox" id="panorama-heat"> Heat map</label>
+              <label>Frame <input type="range" id="panorama-frame" min="0" step="1" value="0" aria-label="Preview animation frame"></label>
+              <output id="panorama-counter"></output>
+              <span id="panorama-info"></span><span id="panorama-point"></span>
+            </div>
             <canvas id="map-canvas" class="selecting" tabindex="0" aria-label="Floor 1 map editor" data-testid="map-canvas"></canvas>
             <div id="tool-settings" class="tool-settings" hidden>
               <p id="tool-hint" role="status"></p>
@@ -268,7 +309,7 @@
               </div>
             </div>
             <div class="viewport-hint">Click selects · Shift-click toggles · Empty drag marquee · Drag palette assets to place · Ctrl+A visible/unlocked · Middle/Space-drag pans · Arrows nudge 5 px</div>
-            <p id="play-limitation" class="play-limitation" role="note" hidden>Connected Play loads every active section. Astraeum stairs exits unlock after all authored slimes are defeated; nearby runes enter automatically. Configure destinations in the exit Inspector. Nearby chests open automatically once. Doors are decorative. Generic Grid uses movement, camera and collision only.<button id="play-limitation-close" class="play-limitation-close" type="button" aria-label="Close Connected Play message">×</button></p>
+            <p id="play-limitation" class="play-limitation" role="note" hidden>Connected Play loads every active section. Astraeum stairs exits unlock after all authored slimes are defeated; nearby runes enter automatically. Configure destinations in the exit Inspector. Nearby chests open automatically once. Doors are decorative. Generic Grid uses authored top-down or side-view movement, camera and collision; side-view Space (Keyboard Only) or right-click (Keyboard + Mouse) jumps/flaps. Valid presses during a wingbeat add lift without restarting the clip.<button id="play-limitation-close" class="play-limitation-close" type="button" aria-label="Close Connected Play message">×</button></p>
           </div>
           <div id="play-host" class="play-host" hidden></div>
           <div id="play-loading" class="play-overlay" role="status" data-testid="play-loading" hidden><div class="spinner" aria-hidden="true"></div><span>Starting Play…</span></div>
@@ -337,6 +378,55 @@
               <label>Y<input id="object-y" type="number" step="1"></label>
             </fieldset>
             <label class="check"><input id="object-collision" type="checkbox"> <span id="object-collision-label">Collision</span></label>
+            <fieldset id="png-placement-fields" hidden>
+              <legend>PNG placement (this copy only)</legend>
+              <label>Artwork width<input id="object-width" type="number" min="1" max="2048" step="1"></label>
+              <label>Artwork height<input id="object-height" type="number" min="1" max="2048" step="1"></label>
+              <p>Resizing scales this copy and every attached collider together. Collision coordinates are measured from the artwork's top-left.</p>
+              <div id="png-collider-editor" hidden>
+                <div class="collider-edit-actions">
+                  <button id="edit-colliders" class="button secondary" type="button" aria-pressed="false">Edit Colliders</button>
+                  <button id="add-box-collider" class="button secondary" type="button">Add Box Collider</button>
+                  <button id="remove-box-collider" class="button danger" type="button">Remove Selected Box</button>
+                </div>
+                <div id="object-collider-list" class="collider-list" aria-label="Attached box colliders"></div>
+                <p id="collider-edit-help" hidden>Choose the stock box or an attached box here when they overlap. Drag an edge to move only that edge, a corner to resize with the opposite corner fixed, or inside to move the box. The artwork stays fixed.</p>
+              </div>
+              <div id="object-collider-fields">
+                <label>Collider X<input id="object-collider-x" type="number" min="0" step="any"></label>
+                <label>Collider Y (landing surface)<input id="object-collider-y" type="number" min="0" step="any"></label>
+                <label>Collider width<input id="object-collider-width" type="number" min="0.001" step="any"></label>
+                <label>Collider height<input id="object-collider-height" type="number" min="0.001" step="any"></label>
+              </div>
+            </fieldset>
+            <fieldset id="heat-inspector" hidden>
+              <legend>Background, heat and health (Studio Play)</legend>
+              <label id="scrolling-background-control" class="check"><input id="scrolling-background" type="checkbox"> Use as scrolling background</label>
+              <p id="scrolling-background-help" hidden>Locked to level height. Jump to a panel or use Fit all to see the loop. Scrub Frame to check a heat pulse. Use the options below to enable damage in Play.</p>
+              <label id="panorama-source-row" hidden>Panorama GIF
+                <select id="panorama-source"></select>
+              </label>
+              <label id="heat-background-control" class="check"><input id="heat-background" type="checkbox"> Use as heat background</label>
+              <label id="heat-receiver-control" class="check"><input id="heat-receiver" type="checkbox"> Receive heat from background</label>
+              <div id="heat-receiver-settings" hidden>
+                <label>Heat background<select id="heat-background-source"></select></label>
+                <label>Peak damage per second (contact)<input id="heat-contact-dps" type="number" min="0" max="100000" step="any"></label>
+                <p>Use Player Settings &gt; Movement &gt; Side-view Jump / Flap. Only grounded feet on this copy's solid boxes take contact heat. Tint uses the same local background pixels.</p>
+              </div>
+              <label id="heat-attach-control" class="check"><input id="heat-attach" type="checkbox"> Attach Heat Field</label>
+              <div id="heat-field-settings" hidden>
+                <label id="heat-source-control">Source artwork<select id="heat-source"></select></label>
+                <label>Peak damage per second<input id="heat-peak-dps" type="number" min="0" max="100000" step="any"></label>
+                <div id="heat-size-controls">
+                  <label>Field width<input id="heat-width" type="number" min="1" max="2048" step="1"></label>
+                  <label>Field height<input id="heat-height" type="number" min="1" max="2048" step="1"></label>
+                </div>
+                <p>Current PNG/GIF pixels damage in midair without adding a solid collider. Yellow = peak; orange/red = less; dark/transparent = zero.</p>
+              </div>
+              <label class="check"><input id="object-health" type="checkbox"> Enable health</label>
+              <label id="health-settings">Maximum health (HP)<input id="object-max-hp" type="number" min="1" max="1000000" step="1"></label>
+              <p>Players default to 100 HP when heat is used. At 0 HP targets remain visible/controllable. Restart Play to reset health. Heat/health are not supported by Engine ZIP export.</p>
+            </fieldset>
             <p id="object-play" class="play-note"></p>
             <p id="object-artwork" class="credit-note"></p>
             <p id="object-migration" class="migration-note" hidden></p>
@@ -363,7 +453,7 @@
           </section>
           <section class="map-settings" aria-label="Current map dimensions">
             <strong>Map dimensions</strong>
-            <p>Expand only; new space starts empty.</p>
+            <p id="expand-map-note">Expand only; new space starts empty.</p>
             <div class="map-size-fields">
               <label for="map-width">Map Width<input id="map-width" data-testid="map-width" type="number" min="64" max="2048" step="32"></label>
               <label for="map-height">Map Height<input id="map-height" data-testid="map-height" type="number" min="64" max="2048" step="32"></label>
@@ -412,6 +502,7 @@
       <footer class="asset-dock">
         <div class="palette-heading"><strong>Asset palette</strong><span id="palette-credit">Floor 1 artwork by Anh Nguyen (PixelLab)</span>
           <button id="import-assets" class="button secondary" type="button" disabled>Import Assets</button>
+          <button id="delete-asset" class="button danger" type="button" disabled>Delete Asset</button>
           <div id="palette-view" class="segmented" role="radiogroup" aria-label="Palette display" data-testid="palette-view">
             <button type="button" role="radio" data-view="large" title="Large thumbnails">Large</button>
             <button type="button" role="radio" data-view="medium" title="Medium thumbnails">Medium</button>
@@ -421,14 +512,31 @@
         </div>
         <div class="asset-list" id="asset-list" aria-label="Assets"></div>
       </footer>
+      <dialog id="asset-delete-dialog" aria-labelledby="asset-delete-title">
+        <form id="asset-delete-form">
+          <h2 id="asset-delete-title">Delete Asset</h2>
+          <p id="asset-delete-message"></p>
+          <p id="asset-delete-error" role="alert" hidden></p>
+          <div class="dialog-actions">
+            <button id="asset-delete-cancel" class="button secondary" type="button" autofocus>Cancel</button>
+            <button id="asset-delete-confirm" class="button danger" type="submit">Delete Asset</button>
+          </div>
+        </form>
+      </dialog>
       <dialog id="asset-import-dialog" aria-labelledby="asset-import-title">
         <form id="asset-import-form">
           <h2 id="asset-import-title">Import Assets</h2>
-          <p>Import individual PNG images or a PixelLab ZIP. Images stay visual-only; importing artwork does not add collision, AI, combat, or animation.</p>
-          <label>PNG or PixelLab ZIP<input id="asset-import-file" type="file" accept="image/png,.png,.zip,application/zip" required></label>
+          <p>Import a PNG, animated GIF, or static PixelLab ZIP. Individual PNGs can be Decorative or Solid. Artwork never adds AI or combat. Player artwork assignments are separate in Player Settings.</p>
+          <label>PNG, GIF or PixelLab ZIP<input id="asset-import-file" type="file" accept="image/png,image/gif,.png,.gif,.zip,application/zip" required></label>
           <section id="asset-import-preview" hidden>
             <p id="asset-import-summary"></p>
             <div id="asset-preview-images" class="asset-preview-images"></div>
+            <fieldset id="asset-import-collision-controls" hidden>
+              <legend>PNG collision default</legend>
+              <label>Collision<select id="asset-import-collision"><option value="decorative">Decorative (default)</option><option value="solid">Solid</option></select></label>
+              <canvas id="asset-collider-preview" aria-label="PNG collider preview; drag inside to move or any edge or corner to resize"></canvas>
+              <p>Drag inside the red rectangle to move it; drag any edge or corner to resize. Align its top edge with the landing surface, ignoring transparent padding. New placements inherit this default; Inspector edits affect only one copy.</p>
+            </fieldset>
             <label>Asset name<input id="asset-import-name" maxlength="64" required></label>
             <label>Asset type
               <select id="asset-import-category">
