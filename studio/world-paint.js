@@ -1,4 +1,4 @@
-import { sectionOrigin, worldToSection } from "./world-coordinates.js";
+import { sectionOrigin, authoringSpace } from "./world-coordinates.js";
 import { isRepeatableAsset } from "./world-fill.js";
 import { isTerrainBrushAsset, planTerrainStroke } from "./world-terrain.js";
 
@@ -40,6 +40,7 @@ export function planPaintStroke(sections, cells, {
   if (!layer || layer.locked || !layer.visible) {
     throw new TypeError(`${asset.label}: target layer is ${layer?.locked ? "locked; unlock it" : "hidden; show it"} before painting.`);
   }
+  const { locate, boundsOf: extent } = authoringSpace(sections, assetCatalog);
   const byPosition = new Map(), ids = new Set();
   for (const section of sections) {
     sectionOrigin(section.gridX, section.gridY);
@@ -60,10 +61,11 @@ export function planPaintStroke(sections, cells, {
     if (![cell.x, cell.y].every(value => Number.isSafeInteger(value) && value % 32 === 0)) {
       throw new RangeError("Paint cells must use the continuous 32px world grid.");
     }
-    const local = worldToSection(cell.x, cell.y);
+    const local = locate(cell.x, cell.y);
+    if (local.outside) throw new RangeError("Brush extends outside the panorama.");
     const section = byPosition.get(`${local.gridX},${local.gridY}`);
     if (!section?.document) throw new TypeError(`Section (${local.gridX}, ${local.gridY}) is missing or unloaded; add it before painting.`);
-    if (local.x + 32 > section.document.bounds.width || local.y + 32 > section.document.bounds.height) {
+    if (local.x + 32 > extent(section).width || local.y + 32 > section.document.bounds.height) {
       throw new RangeError("Brush extends outside the saved map bounds; move it inside the map.");
     }
     touched.add(section);
@@ -84,7 +86,7 @@ export function planPaintStroke(sections, cells, {
   for (const section of sections) {
     const origin = sectionOrigin(section.gridX, section.gridY);
     for (const object of section.document.objects) {
-      if (object.layer !== layerId) continue;
+      if (object.scrollingBackground || object.layer !== layerId) continue;
       const definition = assetCatalog[object.assetId];
       occupancy.push({ x: origin.x + object.transform.x - definition.pivot.x,
         y: origin.y + object.transform.y - definition.pivot.y, ...definition.size });
@@ -93,9 +95,9 @@ export function planPaintStroke(sections, cells, {
   const placements = [], working = new Map(), counters = new Map();
   let skipped = 0, seamSkipped = 0;
   for (const bounds of candidates.values()) {
-    const local = worldToSection(bounds.x, bounds.y);
+    const local = locate(bounds.x, bounds.y);
     const section = byPosition.get(`${local.gridX},${local.gridY}`);
-    if (!section?.document || local.x + bounds.width > section.document.bounds.width ||
+    if (!section?.document || local.x + bounds.width > extent(section).width ||
         local.y + bounds.height > section.document.bounds.height) {
       // Like Fill, omit complete static slots at ownership edges; never split or resize art.
       seamSkipped++;

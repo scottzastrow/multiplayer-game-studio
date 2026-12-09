@@ -203,7 +203,7 @@ button:disabled { opacity: .48; cursor: default; }
 .migration-notice { margin: 10px 12px 0; padding: 8px 9px; color: #f2dfb5; border: 1px solid #7a6233; border-radius: 5px; background: #3a3222; font-size: 12px; }
 .migration-notice.error { color: #ffc9c6; border-color: #7b4048; background: #3a2226; }
 .empty-note { padding: 14px 12px; color: var(--muted); }
-#object-inspector { display: grid; gap: 13px; padding: 14px 12px; }
+#object-inspector { display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; padding: 14px 12px; }
 #selection-inspector { display: grid; gap: 13px; padding: 14px 12px; }
 #selection-inspector > strong { color: #d7eaff; }
 .mixed-value { color: #f2c46c !important; font-style: italic; }
@@ -213,7 +213,11 @@ button:disabled { opacity: .48; cursor: default; }
 #selection-inspector input[type="number"] { width: 100%; min-width: 0; padding: 6px 7px; color: #e7eaf0; border: 1px solid #444a54; border-radius: 4px; background: #21242a; }
 #object-inspector label { display: grid; gap: 5px; color: #bfc6d0; }
 #object-inspector input { width: 100%; min-width: 0; padding: 6px 7px; color: #e7eaf0; border: 1px solid #444a54; border-radius: 4px; background: #21242a; }
-#object-heading { color: #d7eaff; }
+#object-heading { color: #d7eaff; overflow-wrap: anywhere; }
+#object-inspector :is(fieldset, label, select, legend) { min-width: 0; max-width: 100%; }
+#object-inspector select { width: 100%; }
+#object-inspector .position-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#panorama-source { padding: 5px; background: #21242a; color: inherit; }
 .behavior-fields { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 9px; border: 1px solid #59616e; border-radius: 5px; }
 .behavior-fields legend { color: #d7eaff; }
 .behavior-fields p { margin: 0; color: #b9c1cc; font-size: 12px; }
@@ -258,6 +262,13 @@ button:disabled { opacity: .48; cursor: default; }
 .asset-preview-images { display: flex; flex-wrap: wrap; gap: 8px; max-height: 250px; overflow: auto; }
 .asset-preview-item { display: grid; justify-items: center; gap: 3px; padding: 5px; border: 1px solid #454b56; border-radius: 4px; color: #c3cad4; font-size: 11px; }
 .asset-preview-item img { width: 72px; height: 72px; object-fit: contain; image-rendering: pixelated; background: #202329; }
+#asset-collider-preview { display: block; width: min(100%, 480px); height: auto; touch-action: none; image-rendering: pixelated; background: repeating-conic-gradient(#404650 0% 25%, #272b32 0% 50%) 0 / 16px 16px; }
+.collider-edit-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.collider-edit-actions .button { padding: 5px 8px; }
+.collider-list { display: grid; gap: 4px; margin-top: 6px; }
+.collider-list-item { padding: 5px 8px; border: 1px solid #59616e; border-radius: 4px; background: #22252b; color: #e7eaf0; text-align: left; }
+.collider-list-item[aria-pressed="true"] { border-color: #24ff92; box-shadow: inset 0 0 0 1px #24ff92; }
+#collider-edit-help { margin: 5px 0; color: #c3cad4; }
 #new-dialog::backdrop { background: #000a; }
 #new-dialog h2 { margin: 0 0 8px; }
 #new-fields { display: grid; gap: 10px; padding: 0; border: 0; min-width: 0; }
@@ -351,3 +362,22 @@ body.is-playing .toolbar { justify-content: flex-start; }
   .palette-heading { height: auto; flex-wrap: wrap; margin-bottom: 6px; }
 }
 #section-status.error { color: #ff6670; }
+.player-lives-controls { display: flex; align-items: center; gap: 1rem; }
+.player-lives-controls input[type="number"] { width: 6rem; }
+
+/* Keep the panorama ruler outside the canvas so it never covers a ledge. */
+#panorama-tools {
+  display: flex; gap: 12px; padding: 4px 10px; align-items: center;
+  height: 40px; box-sizing: border-box; overflow-x: auto; white-space: nowrap;
+  color: #dce6f0; background: #212730; border-bottom: 1px solid #3a434f;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+#panorama-tools label { display: flex; align-items: center; gap: 5px; }
+#panorama-tools input { margin: 0; accent-color: #ffb455; }
+#panorama-panel { width: 54px; padding: 3px 4px; }
+#panorama-frame { width: 80px; }
+#panorama-counter, #panorama-info { color: #adc0d2; }
+#panorama-point { margin-left: auto; color: #ffda86; }
+#panorama-tools:not([hidden]) + #map-canvas { height: calc(100% - 40px); image-rendering: auto; }
+#panorama-tools:not([hidden]) ~ .tool-settings { top: 50px; }
+.editor-view:has(#panorama-tools:not([hidden])) ~ #status { top: 48px; }

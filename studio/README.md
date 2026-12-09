@@ -17,13 +17,17 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 | Set up the kit or restore Astraeum data? | [Kit setup and starter-data status](../README.md#prerequisites-and-setup) |
 | Open/create a game or another level? | [Games and levels](#games-and-levels) |
 | Make the same level larger? | [Sections and dimensions](#sections-and-dimensions) |
-| Import PNG/PixelLab artwork? | [Assets](#assets) |
+| Import PNG/GIF/PixelLab artwork? | [Assets](#assets) |
 | Import an entire source game ZIP? | [Assistant-guided adaptation](docs/DEVELOPMENT.md#source-game-import-and-adaptation) |
 | Select/move objects or unlock terrain? | [Layers, selection and editing](#layers-selection-and-editing) |
 | Paint sparse props or change brush size? | [Paint](#paint) |
 | Fill a rectangle or add a decorative border? | [Rectangle Fill](#rectangle-fill) |
 | Limit the playable area? | [Boundaries](#boundaries) |
 | Change camera scale or controls? | [Camera and Player Settings](#camera-and-player-settings) |
+| Add side-view Jump / Flap or choose player artwork? | [Camera and Player Settings](#camera-and-player-settings) |
+| Set separate lives or Infinite lives and respawn? | [Generic Grid player lives](#generic-grid-player-lives) |
+| Make a locally heated rock or a non-solid explosion? | [Generic Grid Heat Fields](#generic-grid-heat-fields) |
+| Fly across a looping panorama? | [Scrolling backgrounds](#scrolling-backgrounds) |
 | Collect items/use herbs/open chests, fight slimes or connect levels? | [Play, combat and rune destinations](#play-combat-and-rune-destinations) |
 | Recover from a failed Save or Play? | [Save and error recovery](#save-and-error-recovery) |
 | Add gameplay or configure match rules? | [Reuse-first development](docs/DEVELOPMENT.md#4-claude-reuse-first-workflow) |
@@ -122,27 +126,222 @@ and click the map, or drag it onto the canvas. Green/red previews show valid
 placement or the reason for rejection. **Large/Medium/Small/List** changes
 palette presentation only, remembered in this browser.
 
-**Import Assets** accepts an individual PNG or a supported **PixelLab ZIP**.
+**Import Assets** accepts an individual PNG, animated GIF, or supported
+static **PixelLab ZIP**.
 Select the file, inspect its preview, enter asset name, type (**Prop artwork**,
 **Character artwork**, **Item artwork**), artist and source/license credit,
 then Import. Each declared static direction becomes a palette asset.
-Animation exports are rejected, not converted. Import writes project-scoped
+Animated PixelLab ZIP exports are rejected, not converted. GIF previews animate
+and default to Character artwork. Import writes project-scoped
 assets/catalog records; Save then persists placements in the level.
 
-Source PNG/ZIP metadata bytes and credit/hash records are preserved.
-Artwork is visual-only: a picture of a character, door or rune does not gain
-AI, animation, collision, combat or exit behavior. Use built-in Aries/slime
+For an individual **PNG**, collision starts **Decorative**. Choose **Solid**
+to see a translucent red rectangle over the image. Drag inside the rectangle to move it;
+drag any edge or corner to resize it. Put its top edge on the visible landing
+surface, not the transparent padding. Import saves this default; new
+placements copy it. GIF/PixelLab ZIP imports remain Decorative.
+
+The selected PNG placement's Inspector has a **Solid/Decorative** checkbox
+and **Edit Colliders**. Its **Stock box** and additional attached boxes are
+visible on the canvas, including existing placements without reimporting.
+In normal **Select**, clicking a box immediately enters collider editing and
+shows its eight handles, whether nothing or the artwork was selected before.
+There is no need to open **Edit Colliders** first. Choose a box in the Inspector when boxes overlap;
+all boxes use the same translucent red fill and solid red border, and the
+chosen box has eight red handles. Only that box has handles; the artwork's
+yellow handles are hidden while editing colliders. **Add Box Collider** adds a box to
+that placement (up to 16 additional boxes); **Remove Selected Box** removes
+only the chosen box. Numeric collider coordinates use the artwork's top-left.
+These edits affect only that placement, never the imported asset default.
+
+For any selected box, drag an edge to move only that edge, drag a corner to
+resize both dimensions with the opposite corner fixed, or drag inside to
+move the whole box. Click the artwork outside its boxes, or choose
+**Done Editing Colliders**, to return to artwork editing and its yellow handles.
+Moving the artwork carries every attached box; its yellow map
+handles proportionally resize the artwork and all attached boxes together.
+Artwork Width/Height also scales attached boxes.
+
+A standalone **Collision box** from Game Assets needs no Edit Colliders
+step: in Select, clicking anywhere inside its current rectangle immediately
+shows the same red resize handles. It uses the same edge, corner and
+interior drags, remains independent of artwork, and blocks at the edited
+edges in Play. Both kinds stay inside their owning artwork/map bounds.
+Each gesture is one Undo/Redo edit; **Save** and reopen retain all box
+positions and sizes. Existing Decorative imports stay Decorative until a
+placement is explicitly changed.
+
+Source PNG/GIF/ZIP metadata bytes and credit/hash records are preserved.
+Artwork does not gain AI, combat or exit behavior from its appearance.
+Generic Grid can explicitly opt into the Heat Field behavior below.
+Solid PNGs add only rectangular blocking. GIFs retain their animation; assigning
+Generic Grid player playback is a separate setting below. Use built-in Aries/slime
 spawns and the canonical stairs rune for supported gameplay. Imported prop
 artwork can use static Paint/Fill; character/item artwork remains single-place.
 Image pixels retain their world size; transparent margins can make visible
-art look smaller than its placed bounds. Thumbnails do not define world size.
+art look smaller than its placed bounds. PNG copies can be explicitly resized
+in the Inspector; thumbnails do not define world size.
 
-Limits: ZIP <=16 MiB, <=40 entries, <=16 MiB uncompressed total; PNG <=4 MiB,
-dimensions <=2048 x 2048; <=32 images. ZIPs accept only PNGs and
+Limits: ZIP <=16 MiB, <=40 entries, <=16 MiB uncompressed total; PNG/GIF <=4 MiB,
+dimensions <=2048 x 2048; <=32 images. GIFs require at least two complete frames.
+ZIPs accept only PNGs and
 `metadata.json` (metadata limit 1,000,000 bytes). Unsafe paths, duplicates,
 unreferenced images and invalid dimensions/data are rejected. Identical images
 in a project are rejected without overwriting existing files.
 This is **asset import, not universal source-game ZIP import**.
+
+To remove an imported asset, click its palette card, then **Delete Asset**
+beside **Import Assets** and confirm. Remove existing placements or player
+assignments and save their levels first. Studio checks recoverable maps too.
+Deletion removes the selected palette entry and preserves the original import
+files and credits.
+
+## Generic Grid Heat Fields
+
+These are opt-in **Generic Grid** experiments in local Studio Play, not
+Astraeum behavior or an Engine export/multiplayer feature. Existing artwork
+stays harmless without reimporting.
+
+**Try a lava-heated platform:**
+
+1. Place an imported lava/background PNG or GIF behind the intended platform.
+   In **Select**, select that placement, scroll to the Inspector's **Heat and
+   health**, and check **Use as heat background**. Keep it **Decorative** if
+   it should not block movement. Marked backgrounds draw behind other objects.
+2. Select the placed solid rock. Check **Receive heat from background**,
+   choose that placement in **Heat background**, and set **Peak damage per
+   second (contact)** (for example 30). Its stock and additional boxes remain
+   independently editable; heat does not change them.
+3. Choose **Player Settings > Movement > Side-view Jump / Flap**. In Play,
+   land on different ends of the rock. Each contact samples the designated
+   background at the player's actual feet in world coordinates, not its
+   average color. Tint is also local: a dark end stays safe/untinted while
+   a yellow end heats the rock. Space in Keyboard Only, or right-click in
+   Keyboard + Mouse, takes off and immediately ends contact damage.
+
+**Try a PNG/GIF explosion:**
+
+1. Select a placed PNG/GIF and check **Attach Heat Field**, then set
+   **Peak damage per second**. For a PNG, uncheck its Solid/Collision checkbox
+   if it should be traversable; attaching heat never adds/removes collision.
+   GIFs already have no solid collision.
+2. Alternatively choose **Game Assets > Heat Field**, click an empty map
+   position, then choose its **Source artwork** in the Inspector. Set field
+   width/height and peak DPS. This independent placement displays its source
+   artwork inside those bounds without adding a blocker.
+3. Fly through it in Play. Its current decoded animation frame controls both
+   the visible artwork and heat, including growth, fading, transparency and
+   GIF disposal. Original frame delays/loop count are retained (sub-20ms
+   delays use the same 100ms minimum-delay convention as player GIFs).
+   A non-looping GIF holds its last frame: use a dark/transparent last frame
+   to end its heat.
+
+Pure bright yellow reaches peak DPS, orange is weaker, and pure bright red
+deals 15% of peak. Dark (red channel <=64), transparent, gray, blue and green
+pixels give zero; brightness, saturation and alpha reduce warm-pixel heat.
+Area heat uses the strongest intersecting pixel of the target's physical
+circle/boxes (or artwork bounds for a non-solid object), not an image-wide
+average. Several touching boxes from one placement cannot multiply its
+damage. Different heat-source placements can stack. Damage uses elapsed
+**simulation** time, not render rate.
+
+Players start at 100 HP; select a player start to
+change **Maximum health**. Select another object and check **Enable health**
+to make it a target. Player health appears above the Play view; placed
+health-enabled objects show HP above their artwork. At **0 HP** static objects stay
+visible; players die and use the Starting lives rule below. Restart Play to reset HP.
+Other objects are static targets, not new AI/physics actors.
+
+All heat settings, source choices and maximum HP use normal Undo/Redo,
+**Save** and reopen. Current Play HP is not saved. Moving/scaling a PNG carries
+its attached heat with the artwork; standalone fields stay independent.
+A deleted/archived background or unassigned source produces a visible Play
+error, not silently harmless heat. Animated heat requires current Chrome/Edge
+with GIF `ImageDecoder`; limits are 512 frames/16 million decoded pixels per
+source (32 million for a scrolling background) and 32 million per prepared
+level. Original files/credits are unchanged.
+
+**Verified:** focused simulation checks and real Chrome authoring/Play checks
+using disposable games cover save/reopen, Undo/Redo, local safe/hot tint and
+contact, takeoff, non-solid PNG/GIF airborne damage, health-enabled objects
+and animation pixels in single-section and connected Play.
+**Engine ZIP export is not supported:** it explicitly rejects heat/health
+settings instead of exporting a harmless or incorrect approximation.
+
+## Generic Grid player lives
+
+Open **Player Settings**, select **Player 1** or **Player 2**, and set
+**Starting lives** with the number field's up/down arrows (minimum 1, default 3).
+Each player has an independent setting, even when Player 2 inherits artwork.
+Check **Infinite** beside the number to disable it; unchecking restores the
+previous number. **Save** and reopen retain both choices on the level root,
+including while editing another section. Current run counters are not saved.
+
+At 0 HP a finite player loses exactly one life. Starting with **1** means the
+first death ends that player's run. With lives left, the player respawns at
+full health on the nearest safe solid imported PNG ledge. Selection considers
+the shortest horizontal distance across a scrolling panorama's seam and all
+active connected sections. It checks physical body clearance, full-width foot
+support, playable geometry and area/contact heat over the next simulation tick.
+If there is no safe ledge, the authored start for that player is used.
+Respawning resets vertical velocity, flap budget and the old wingbeat clip.
+Infinite players keep respawning and the lives display shows **∞**.
+At zero finite lives, the player stays defeated and cannot move/flap; the HUD
+says **Game over**. Stop and start **Play** to restore the configured lives.
+
+This is local Generic Grid behavior, shared by single-section and connected
+Play, not an Astraeum change or server multiplayer contract. Engine ZIP export
+explicitly refuses authored lives settings.
+
+## Scrolling backgrounds
+
+In Generic Grid, select a placed imported PNG/GIF and check
+**Inspector > Background, heat and health > Use as scrolling background**.
+Use **Player Settings > Movement > Side-view Jump / Flap** for a flying rider.
+Undo/Redo, **Save** and reopen retain the setting on that placement.
+
+The editor and Play fit the artwork to the **level height**, preserve its proportions,
+and use its resulting width as the playable span. For a 1560 x 156
+ten-panel image and a 2048-high level, that span is **20480 x 2048**.
+The camera keeps the rider centered horizontally, including across the seam;
+this height-fit view takes precedence over the normal camera zoom.
+Crossing the far right wraps the rider to the left without resetting height,
+vertical velocity, flight state or horizontal speed. Reversing crosses the
+same seam back. Releasing horizontal input holds scenery displacement while
+the GIF keeps animating; gravity and heat still run.
+
+**Use as heat background** lets a solid PNG receiver sample the visible
+panorama at its contact point. **Attach Heat Field** makes the panorama's
+warm pixels affect airborne bodies too, including bodies straddling the
+wrap seam. Both use the same height-fit coordinates and decoded GIF clock
+as drawing; neither requires reimporting existing artwork.
+
+Keep **one active section** and reset custom boundaries before enabling scrolling.
+Studio opens on the selected player's starting panel. **Fit all** shows the
+entire loop. Jump with **Panel**, zoom with the wheel, and middle-drag to pan.
+The numbered square guides appear with Grid. Place or drag across the guides,
+turn Snap off for free placement, or enter exact X and Y in the Inspector.
+Each placement appears once per loop. The background stays behind the scene
+and ignores canvas clicks. Select it with **Backdrop** or in the hierarchy.
+Move outlying objects inside the original map before disabling the panorama.
+
+**Heat map** previews the backdrop alone. Move the pointer to read the
+world coordinates and heat percentage. Cool pixels darken, red indicates a
+weak source and yellow indicates peak heat. Drag **Frame** to freeze any
+phase for placement. The overlay never enables damage. Each Play session
+starts its own animation clock. Use Chrome or Edge for animated heat.
+
+For the supplied higher-resolution example, import
+`studio/panoramas/lava-heat-1280x128.gif` as Prop artwork. On an existing
+scrolling GIF select **Backdrop → Panorama GIF** and choose the entry
+marked **HD**. This updates the attached field and preserves the placement
+ID used by heated rocks. Save the level. For a new level, place the GIF
+once and check **Use as scrolling background**. Studio pairs this file with
+a 3840 × 384 WebM automatically. The 20480 × 2048 span is in world units.
+The GIF defines the heat pixels and timing. The larger visual supplies the
+scenery, with GIF fallback while buffering. Other GIFs still work on their own.
+
+Engine ZIP export rejects scrolling backgrounds. This feature runs in Studio Play.
 
 ## Layers, selection and editing
 
@@ -262,8 +461,66 @@ level regardless of the selected section, including when its original root
 section is archived. Studio Play uses the authored value, and exporting a
 saved campaign includes it in the level's lighting.
 
-Astraeum's **Control mode** is a local browser preference, not per-character
+**Control mode** is a local browser preference, not per-character
 or server match configuration. Opening settings clears held input.
+
+Generic Grid instead exposes **Player artwork**: select any imported PNG for
+**Idle**, regardless of its Prop/Character/Item category, and an animated
+Character GIF for **Walk** on the root section. Existing PNGs do not need to
+be reimported or recategorized. Save persists these assignments; Default keeps the built-in player.
+Choose **Player 1 / Player 2** to edit each player's Idle/Walk pair and select
+which authored player start Studio Play previews. Existing assignments remain
+Player 1's. Player 2 defaults to **Use Player 1 artwork**; uncheck it to start
+with a copy and edit Player 2 independently. Recheck it to inherit Player 1's
+current artwork again. Both players may use the same assets. Save keeps both
+pairs, while the preview-player selection is local to the current editor session.
+Studio still previews only one player at a time, not two-player networking.
+Delete Asset refuses assets used by either player's saved or current assignments.
+For platform/flying previews, choose **Movement > Side-view Jump / Flap**
+in Player Settings on the level root, then Save. Existing levels stay
+**Top-down** unless changed. Left/Right or A/D moves horizontally.
+**Keyboard Only:** press **Space** to jump/flap.
+**Keyboard + Mouse:** **right-click the Play canvas** to jump/flap; Space
+does not flap, and the canvas context menu is suppressed.
+Mode changes take effect immediately in Play and clear held controls.
+Each accepted press adds one upward boost. Holding does not repeat; Up/Down
+does not fly in side-view mode. Gravity continues between presses.
+**Jumps per airtime** offers One (default), Fixed number (2-100), or Unlimited.
+Landing on Solid blocks, Collision boxes or the bottom playable boundary
+resets the budget; hitting a ceiling does not. These are solid platforms,
+not one-way platforms. Unlimited is not hover: sparse taps descend, balanced
+taps hold roughly level, and quicker taps climb, subject to world collision.
+Each player's optional **Jump / Flap** Character GIF includes the downstroke
+and return frames in the assigned GIF. During a playing wingbeat, each valid
+Space/right-click press immediately adds the saved **Bump on Jump** boost, subject
+to the existing rise-speed cap and jumps-per-airtime limit. These presses do
+not restart, interrupt, extend, or queue the visual cycle or its cooldown.
+The slider directly below Jump / Flap is level-wide: **20% = 5 units**,
+**50% (default) = 6.875**, and **100% = 10**, with linear interpolation.
+Save the level to retain it. The initial flap strength is unchanged.
+Held Left/Right continues diagonally through each boost. Landing does not
+cut a wingbeat short. Once it finishes, a fresh press can start the next one.
+Rejected/exhausted presses do not animate. The initial side-view impulse accounts for
+the selected GIF cycle duration so full Joust wingbeats can sustain flight;
+top-down movement and horizontal speed are unchanged.
+Next to Jump / Flap, optional **Air Idle** accepts any imported PNG regardless
+of category: use a wings-up soaring pose. In side-view, a wingbeat takes priority
+while airborne; after its cycle ends, Air Idle appears even during horizontal
+movement. Walking off a ledge shows Air Idle immediately, without a flap.
+Leave Air Idle unassigned to use Idle (or the default circle) while airborne.
+After any active wingbeat finishes, landing restores Idle or Walk according to movement. Air Idle keeps the last
+horizontal facing and mirrors after moving right, just like Idle.
+Player 2's Use Player 1 artwork includes both Jump / Flap and Air Idle.
+Both assignments persist per player and block asset deletion while referenced.
+Top-down ignores these airborne poses.
+Artwork files/credits and existing Idle/Walk assignments are preserved.
+Play uses Walk during actual movement, mirrors it when facing right, and
+restores Idle when stopped, keeping it mirrored after moving right and
+unmirrored after moving left. Both use the last nonzero horizontal direction;
+vertical movement does not change it, including in connected sections. These controls are
+hidden in Astraeum; ambient brightness remains Astraeum-only.
+This is local Studio playback, not verified server multiplayer. Engine game
+ZIP export rejects these assignments, side-view movement and placed GIFs until supported there.
 
 | Astraeum mode | Controls |
 | --- | --- |
@@ -300,7 +557,8 @@ multiplayer, and two authored starts do not prove two-player support.
 
 **Play** uses the selected level, including unsaved edits and **all active
 sections**, not just the selected section or the game's designated start.
-Generic is movement/camera/collision only. Astraeum uses its combat, dodge,
+Generic includes movement/camera/collision and opt-in Heat Fields/health.
+Astraeum uses its combat, dodge,
 lighting, Halberd and authored slimes. Aries starts with 500 HP/100 stamina;
 slimes have 36 HP. Inspector combat values are **read-only**, fixed in the
 Tower module; positioning/removing starts/spawns is authored, per-character

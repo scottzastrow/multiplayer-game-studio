@@ -31,6 +31,7 @@ export function countSectionExportObjects(section, sections, boundary, assetCata
     if (kind === "collision") count += 1;
     else if (kind === "colliding-object") count += 2;
     else if (kind === "object") count += 1;
+    count += object.attachedColliders?.length ?? 0;
   }
   return count;
 }

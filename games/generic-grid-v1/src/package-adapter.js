@@ -1,6 +1,7 @@
 import { deflateSync, crc32 } from "node:zlib";
 import { boundaryCollisionRectangles } from "../../../studio/playable-boundaries.js";
 import { collisionRect, MODEL, objectBounds, validateFloorDocument } from "./project.js";
+import { HEAT_SETTINGS } from "./heat.js";
 
 export const GENERIC_PACKAGE_ID = "generic-grid";
 export const GENERIC_PACKAGE_VERSION = "1.0.0";
@@ -84,6 +85,15 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
   }
   const section = level.sections[0];
   const document = validateFloorDocument(section.document, assetCatalog);
+  if (document.playerLives !== undefined || document.player2Lives !== undefined) {
+    fail("Player lives and safe respawn are local Studio-only; the selected Engine export contract does not support them.");
+  }
+  if (document.objects.some(object => object.scrollingBackground)) {
+    fail("Scrolling backgrounds are a local Studio Play experiment; the selected Engine export contract does not support them.");
+  }
+  if (document.objects.some(object => HEAT_SETTINGS.some(field => object[field] !== undefined))) {
+    fail("Heat Fields, heat backgrounds and health are local Studio Play experiments; the selected Engine export contract does not support them. Remove these settings before Engine ZIP export.");
+  }
   if (section.mapId !== level.mapId || document.id !== level.mapId) {
     fail(`Level ${level.mapId} must have its root document in its only active section.`);
   }
@@ -91,6 +101,18 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
     fail(`Level ${level.mapId} has a displaced section; Generic Grid export requires its only section at the world origin.`);
   }
   const imported = new Map(importedRows.map(row => [row.asset_id, row]));
+  if (document.movementMode === "side-view") {
+    fail("Side-view Jump / Flap movement is local Studio-only; use top-down movement before Engine ZIP export.");
+  }
+  if (document.bumpOnJump !== undefined && document.bumpOnJump !== 50) {
+    fail("Bump on Jump tuning is local Studio-only; reset it to 50% before Engine ZIP export.");
+  }
+  if (document.playerSprites?.idle || document.playerSprites?.walk ||
+      document.player2Sprites?.idle || document.player2Sprites?.walk ||
+      document.playerSprites?.flap || document.player2Sprites?.flap ||
+      document.playerSprites?.airIdle || document.player2Sprites?.airIdle) {
+    fail("Generic Grid player Idle/Walk/Jump/Air Idle artwork is local Studio-only; remove these assignments before Engine ZIP export.");
+  }
   const media = new Map();
   const objects = [];
   const collisions = [];
@@ -109,6 +131,10 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
     if (asset.imported) {
       const row = imported.get(object.assetId);
       if (!row) fail(`Object ${object.id} references missing imported artwork ${object.assetId}.`);
+      if (row.source_path?.toLowerCase().endsWith(".gif") ||
+          row.source_filename?.toLowerCase().endsWith(".gif")) {
+        fail(`Object ${object.id} uses GIF artwork; Engine ZIP export supports PNG only. Remove the GIF placement before exporting.`);
+      }
       const mediaId = `imported-${row.sha256.slice(0, 24)}`;
       const descriptor = {
         mediaId, file: `${mediaId}.png`, kind: "imported", assetId: row.asset_id,
@@ -150,15 +176,44 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
       properties: {
         assetId: "custom-art", sourceAssetId: object.assetId, mediaId: mediaFor(object),
         displaySize: object.type === "collision"
-          ? { width: rect.width, height: rect.height } : { ...asset.size },
+          ? { width: rect.width, height: rect.height } : { width: bounds.width, height: bounds.height },
         order: object.order, alpha: object.type === "collision" ? 0 : 1, rotation: 0
       }
     });
     if (rect) {
       if (center.x !== rect.x + rect.width / 2 || center.y !== rect.y + rect.height / 2) {
-        fail(`Object ${object.id} has collision offset from its artwork center; Generic Grid cannot export this collision exactly.`);
+        let id = `attached-${object.id}`;
+        while (objectIds.has(id)) id += "-x";
+        objectIds.add(id);
+        objects.push({ id, typeId: "artwork",
+          position: { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },
+          properties: { assetId: "custom-art", sourceAssetId: "generic-collision",
+            mediaId: mediaFor({ assetId: "generic-collision" }),
+            displaySize: { width: rect.width, height: rect.height }, order: object.order, alpha: 0, rotation: 0 } });
+        addCollision(object.id, rect, id);
+      } else {
+        addCollision(object.id, rect, object.id);
       }
-      addCollision(object.id, rect, object.id);
+    }
+    for (const [index, collider] of (object.attachedColliders ?? []).entries()) {
+      const attachedRect = {
+        x: object.transform.x + collider.x, y: object.transform.y + collider.y,
+        width: collider.width, height: collider.height
+      };
+      let id = `attached-${object.id}-${index + 1}`;
+      while (objectIds.has(id)) id += "-x";
+      objectIds.add(id);
+      objects.push({
+        id, typeId: "artwork",
+        position: { x: attachedRect.x + attachedRect.width / 2, y: attachedRect.y + attachedRect.height / 2 },
+        properties: {
+          assetId: "custom-art", sourceAssetId: "generic-collision",
+          mediaId: mediaFor({ assetId: "generic-collision" }),
+          displaySize: { width: attachedRect.width, height: attachedRect.height },
+          order: object.order, alpha: 0, rotation: 0
+        }
+      });
+      addCollision(`${object.id}-${collider.id}`, attachedRect, id);
     }
   }
   for (const [index, rect] of (document.playableBoundary

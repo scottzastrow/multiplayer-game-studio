@@ -1,4 +1,12 @@
 import { isProjectMapId } from "../../../studio/project-identity.js";
+import { HEAT_SETTINGS, validateHeatSettings } from "./heat.js";
+import { panoramaBounds } from "../../../studio/world-coordinates.js";
+import { validateScrollingBackground } from "./scrolling-background.js";
+import { validatePlayerLives } from "./lives.js";
+export { playerLivesSettings } from "./lives.js";
+import { importedBounds, isEditablePng, placementColliders, validateAttachedColliders,
+  validateStandaloneCollider, validatePlacementCollider, validatePlacementSize } from "../../../studio/imported-collision.js";
+export { MAX_ATTACHED_COLLIDERS, placementColliders } from "../../../studio/imported-collision.js";
 import {
   appendPlayableBoundaryCollisions,
   boundaryContainsCircle,
@@ -30,7 +38,7 @@ export const OBJECT_TYPES = Object.freeze({
 function primitive(label, type, color, { blocking = false, required = false } = {}) {
   return Object.freeze({
     label, type, color, size: { width: 32, height: 32 }, pivot: { x: 0, y: 0 },
-    snap: { forced: type !== "prop", x: 0, y: 0 },
+    snap: { forced: !["prop", "collision"].includes(type), x: 0, y: 0 },
     collision: blocking ? "required" : "none",
     collisionBox: blocking ? { x: 0, y: 0, width: 32, height: 32 } : null,
     required, unique: required, artwork: null, play: "implemented",
@@ -45,7 +53,13 @@ export const ASSET_CATALOG = Object.freeze({
   "generic-marker": primitive("Marker", "prop", "#cf9c42"),
   "generic-player": primitive("Player start", "spawn", "#087f5b", { required: true }),
   "generic-player-2": primitive("Second player start", "spawn", "#287eb4", { required: true }),
-  "generic-collision": primitive("Collision box", "collision", "#db7182", { blocking: true })
+  "generic-collision": primitive("Collision box", "collision", "#db7182", { blocking: true }),
+  "generic-heat-field": Object.freeze({
+    ...primitive("Heat Field", "prop", "#ff7800"), size: { width: 128, height: 128 },
+    heatFieldTool: true, paint: null,
+    details: "Non-solid PNG/GIF pixel heat. Choose source artwork in the Inspector.",
+    playNote: "Opt-in pixel heat; does not block movement. Local Studio Play only."
+  })
 });
 
 function exact(value, keys, label) {
@@ -76,11 +90,15 @@ export function validateDimensions({ width, height }) {
     }
   }
 }
-export function createDesignObject(id, assetId, transform, order, assetCatalog = ASSET_CATALOG) {
+export function createDesignObject(id, assetId, transform, order, assetCatalog = ASSET_CATALOG, options = {}) {
   const asset = assetCatalog[assetId];
   if (!asset) throw new TypeError(`Unknown generic asset ${assetId}.`);
+  const collision = isEditablePng(asset)
+    ? options.collision === undefined ? asset.defaultCollision : options.collision ? asset.collisionBox : null
+    : asset.collisionBox;
   return { id, type: asset.type, assetId, layer: OBJECT_TYPES[asset.type].layer, order,
-    transform: { ...transform }, collision: asset.collisionBox ? { ...asset.collisionBox } : null };
+    transform: { ...transform }, collision: collision ? { ...collision } : null,
+    ...(asset.heatFieldTool ? { heatField: { sourceAssetId: null, peakDamagePerSecond: 25 } } : {}) };
 }
 export function createDocument(id, name, bounds = DEFAULT_DIMENSIONS) {
   validateDimensions(bounds);
@@ -109,10 +127,41 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
     throw new TypeError("Generic document must be an object.");
   }
   const keys = ["formatVersion", "id", "name", "cellSize", "bounds", "cameraZoom", "layers", "objects",
-    "playableBoundary"];
+    "playableBoundary", "playerSprites", "player2Sprites", "movementMode", "jumpsPerAirtime", "bumpOnJump",
+    "playerLives", "player2Lives"];
   const unknown = Object.keys(document).filter(key => !keys.includes(key));
-  if (unknown.length || keys.some(key => !["cameraZoom", "playableBoundary"].includes(key) && !Object.hasOwn(document, key))) {
+  if (unknown.length || keys.some(key => !["cameraZoom", "playableBoundary", "playerSprites", "player2Sprites",
+    "movementMode", "jumpsPerAirtime", "bumpOnJump", "playerLives", "player2Lives"].includes(key) && !Object.hasOwn(document, key))) {
     throw new TypeError("Generic document has missing or unknown fields.");
+  }
+  for (const field of ["playerLives", "player2Lives"]) {
+    if (document[field] !== undefined) validatePlayerLives(document[field]);
+  }
+  for (const field of ["playerSprites", "player2Sprites"]) {
+    if (document[field] === undefined || (field === "player2Sprites" && document[field] === null)) continue;
+    const sprites = document[field];
+    exact(sprites, ["idle", "walk", ...["flap", "airIdle"].filter(slot => Object.hasOwn(sprites ?? {}, slot))], "Player sprites");
+    for (const [slot, format] of [["idle", "png"], ["walk", "gif"], ["flap", "gif"], ["airIdle", "png"]]) {
+      if (["flap", "airIdle"].includes(slot) && !Object.hasOwn(sprites, slot)) continue;
+      const id = document[field][slot];
+      if (id !== null && (typeof id !== "string" || !assetCatalog[id]?.imported ||
+          (format === "gif" && assetCatalog[id].importedInfo.category !== "character") ||
+          (assetCatalog[id].importedInfo.format ?? "png") !== format)) {
+        throw new TypeError(format === "png" ? `${slot === "idle" ? "Idle" : "Air Idle"} requires an imported PNG.`
+          : `${slot === "walk" ? "Walk" : "Jump / Flap"} requires an imported character GIF.`);
+      }
+    }
+  }
+  if (document.movementMode !== undefined && !["top-down", "side-view"].includes(document.movementMode)) {
+    throw new TypeError("Movement mode must be top-down or side-view.");
+  }
+  if (document.bumpOnJump !== undefined &&
+      (!Number.isInteger(document.bumpOnJump) || document.bumpOnJump < 20 || document.bumpOnJump > 100)) {
+    throw new TypeError("Bump on Jump must be an integer percentage from 20 to 100.");
+  }
+  if (document.jumpsPerAirtime !== undefined && document.jumpsPerAirtime !== "unlimited" &&
+      (!Number.isInteger(document.jumpsPerAirtime) || document.jumpsPerAirtime < 1 || document.jumpsPerAirtime > 100)) {
+    throw new TypeError("Jumps per airtime must be an integer from 1 to 100, or unlimited.");
   }
   const playableBoundary = Object.hasOwn(document, "playableBoundary")
     ? validatePlayableBoundary(document.playableBoundary) : undefined;
@@ -131,25 +180,48 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
   if (!Array.isArray(document.objects) || document.objects.length > MAX_DESIGN_OBJECTS) {
     throw new TypeError(`At most ${MAX_DESIGN_OBJECTS} objects are allowed.`);
   }
+  const span = panoramaBounds(document, assetCatalog);
+  if (span && document.objects.filter(object => object?.scrollingBackground === true).length > 1) {
+    throw new TypeError("Only one scrolling background is allowed.");
+  }
   const ids = new Set();
   const unique = new Set();
   const terrain = new Set();
   for (const object of document.objects) {
-    exact(object, ["id", "type", "assetId", "layer", "order", "transform", "collision"], "Object");
+    exact(object, ["id", "type", "assetId", "layer", "order", "transform", "collision",
+      ...(Object.hasOwn(object, "size") ? ["size"] : []),
+      ...(Object.hasOwn(object, "attachedColliders") ? ["attachedColliders"] : []),
+      ...(Object.hasOwn(object, "scrollingBackground") ? ["scrollingBackground"] : []),
+      ...HEAT_SETTINGS.filter(field => Object.hasOwn(object, field))], "Object");
     const asset = assetCatalog[object.assetId];
     if (!asset || object.type !== asset.type || object.layer !== OBJECT_TYPES[asset.type].layer ||
         !isProjectMapId(object.id) || ids.has(object.id) || !Number.isSafeInteger(object.order) || object.order < 0) {
       throw new TypeError("Invalid or duplicate generic object identity, asset, layer or order.");
     }
     ids.add(object.id);
+    if (asset.heatFieldTool && object.size !== undefined) {
+      exact(object.size, ["width", "height"], "Heat Field size");
+      if (![object.size.width, object.size.height].every(value => Number.isInteger(value) && value >= 1 && value <= 2048)) {
+        throw new TypeError("Heat Field width and height must be 1-2048 whole pixels.");
+      }
+    } else validatePlacementSize(object.size, asset);
+    validateHeatSettings(object, asset, assetCatalog);
+    validateScrollingBackground(object, asset);
     exact(object.transform, ["x", "y"], "Transform");
     const { x, y } = object.transform;
+    const limit = object.scrollingBackground || !span ? document.bounds : span;
+    if (object.type === "collision") validateStandaloneCollider(object, limit);
+    validateAttachedColliders(object, asset);
     const bounds = objectBounds(object, assetCatalog);
     if (![x, y].every(Number.isInteger) || bounds.x < 0 || bounds.y < 0 ||
-        bounds.x + bounds.width > document.bounds.width || bounds.y + bounds.height > document.bounds.height ||
+        bounds.x + bounds.width > limit.width || bounds.y + bounds.height > limit.height ||
         (asset.snap.forced && (x % 32 || y % 32))) throw new TypeError(`Invalid transform for ${object.id}.`);
-    if (JSON.stringify(object.collision) !== JSON.stringify(asset.collisionBox)) {
-      throw new TypeError(`Invalid generic collision for ${object.id}.`);
+    if (isEditablePng(asset)) {
+      validatePlacementCollider(object, asset);
+    } else if (object.type !== "collision") {
+      if (JSON.stringify(object.collision) !== JSON.stringify(asset.collisionBox)) {
+        throw new TypeError(`Invalid generic collision for ${object.id}.`);
+      }
     }
     if (asset.unique) {
       if (unique.has(object.assetId)) throw new TypeError(`Only one ${asset.label} is allowed.`);
@@ -168,8 +240,7 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
 }
 export const objectBounds = (object, assetCatalog = ASSET_CATALOG) => {
   const asset = assetCatalog[object.assetId];
-  return { x: object.transform.x - asset.pivot.x, y: object.transform.y - asset.pivot.y,
-    width: asset.size.width, height: asset.size.height };
+  return importedBounds(object, asset);
 };
 export const collisionRect = object => object.collision
   ? { x: object.transform.x + object.collision.x, y: object.transform.y + object.collision.y,
@@ -194,12 +265,14 @@ export const clampTransform = (assetId, point, bounds, assetCatalog = ASSET_CATA
 };
 function ordered(document) {
   return [...document.objects].sort((a, b) =>
+    Number(Boolean(b.scrollingBackground)) - Number(Boolean(a.scrollingBackground)) ||
+    Number(Boolean(b.heatBackground)) - Number(Boolean(a.heatBackground)) ||
     DESIGN_LAYERS.find(layer => layer.id === a.layer).order - DESIGN_LAYERS.find(layer => layer.id === b.layer).order ||
     a.order - b.order);
 }
 export function hitTest(document, point, selectable, assetCatalog = ASSET_CATALOG) {
   return ordered(document).reverse().find(object => {
-    if (!selectable(object)) return false;
+    if (object.scrollingBackground || !selectable(object)) return false;
     const bounds = objectBounds(object, assetCatalog);
     return point.x >= bounds.x && point.x < bounds.x + bounds.width &&
       point.y >= bounds.y && point.y < bounds.y + bounds.height;
@@ -208,15 +281,17 @@ export function hitTest(document, point, selectable, assetCatalog = ASSET_CATALO
 export const isUnresolvedCollision = () => false;
 export const floorDocumentGrid = () => null;
 export function playStartProblems(document, assetCatalog = ASSET_CATALOG) {
-  const blocks = document.objects.filter(object => object.collision);
+  const blocks = document.objects.flatMap(object =>
+    placementColliders(object).map(rect => ({ object, rect })));
   const spawns = document.objects.filter(object => object.type === "spawn");
-  const problems = spawns.filter(spawn => blocks.some(block => {
-    const dx = Math.max(block.transform.x - (spawn.transform.x + 16), 0, spawn.transform.x + 16 - block.transform.x - 32);
-    const dy = Math.max(block.transform.y - (spawn.transform.y + 16), 0, spawn.transform.y + 16 - block.transform.y - 32);
+  const problems = spawns.filter(spawn => blocks.some(({ rect }) => {
+    const dx = Math.max(rect.x - (spawn.transform.x + 16), 0, spawn.transform.x + 16 - rect.x - rect.width);
+    const dy = Math.max(rect.y - (spawn.transform.y + 16), 0, spawn.transform.y + 16 - rect.y - rect.height);
     return dx * dx + dy * dy < 64;
   })).map(spawn => `${assetCatalog[spawn.assetId].label} is blocked; move the spawn or blocker.`);
+  const span = panoramaBounds(document, assetCatalog);
   for (const spawn of spawns) {
-    if (!boundaryContainsCircle(document.playableBoundary, document,
+    if (!span && !boundaryContainsCircle(document.playableBoundary, document,
       { x: spawn.transform.x + 16, y: spawn.transform.y + 16 }, 8)) {
       problems.push(`${assetCatalog[spawn.assetId].label} lies outside the playable boundary. Move the start inside or edit/reset the boundary.`);
     }
@@ -238,28 +313,44 @@ export function createFloorMap(document, assetCatalog = ASSET_CATALOG) {
 }
 export function createFloorSection(document, assetCatalog = ASSET_CATALOG) {
   validateFloorDocument(document, assetCatalog);
-  const blocks = document.objects.filter(object => object.collision);
+  // In a periodic level the SDK only hosts the simulation. The panorama
+  // mover uses all authored solids and restores both real starts by ID.
+  const periodic = Boolean(panoramaBounds(document, assetCatalog));
+  const blocks = periodic ? [] : document.objects.filter(object => object.collision && object.type !== "collision" &&
+    !isEditablePng(assetCatalog[object.assetId]));
   const map = {
     formatVersion: 1, id: document.id, name: document.name, bounds: { ...document.bounds }, cellSize: 32,
-    objects: blocks.map(object => ({ id: object.id, typeId: "generic-block",
-      position: { x: object.transform.x + 16, y: object.transform.y + 16 } })),
+    objects: blocks.map(object => {
+      const rect = collisionRect(object);
+      return { id: object.id, typeId: "generic-block",
+        position: { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 } };
+    }),
     collisions: blocks.map(object => ({ id: object.id, objectId: object.id,
-      shape: { type: "rect", width: 32, height: 32 } })),
-    spawns: document.objects.filter(object => object.type === "spawn").map(object => ({
-      id: object.id, kind: "player", position: { x: object.transform.x + 16, y: object.transform.y + 16 }, radius: 8
+      shape: { type: "rect", width: object.collision.width, height: object.collision.height } })),
+    spawns: document.objects.filter(object => object.type === "spawn").map((object, index) => ({
+      id: object.id, kind: "player", position: periodic ? { x: 16 + index * 32, y: 16 }
+        : { x: object.transform.x + 16, y: object.transform.y + 16 }, radius: 8
     }))
   };
   return map;
 }
-export function drawAsset(context, artwork, assetId, transform, { alpha = 1, assetCatalog = ASSET_CATALOG } = {}) {
+export function drawAsset(context, artwork, assetId, transform, { alpha = 1, assetCatalog = ASSET_CATALOG, size, collision, heatField } = {}) {
   const asset = assetCatalog[assetId];
-  const bounds = objectBounds({ assetId, transform }, assetCatalog);
+  const bounds = objectBounds({ assetId, transform, size, collision }, assetCatalog);
   context.save();
   context.globalAlpha = alpha;
-  if (asset.imported) {
-    const image = artwork.imported[assetId];
+  if (asset.imported || (asset.heatFieldTool && heatField?.sourceAssetId)) {
+    const image = artwork.imported[asset.heatFieldTool ? heatField.sourceAssetId : assetId];
     context.drawImage(image, 0, 0, image.naturalWidth, image.naturalHeight,
       bounds.x, bounds.y, bounds.width, bounds.height);
+  } else if (asset.heatFieldTool) {
+    context.fillStyle = "#ff780033";
+    context.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+    context.strokeStyle = asset.color;
+    context.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
+    context.fillStyle = "#8b3900";
+    context.font = "12px sans-serif";
+    context.fillText("Heat Field", bounds.x + 4, bounds.y + 16);
   } else {
     context.fillStyle = asset.color;
     if (asset.type === "spawn" || asset.type === "prop") {
@@ -271,13 +362,33 @@ export function drawAsset(context, artwork, assetId, transform, { alpha = 1, ass
   context.restore();
   return bounds;
 }
-export function drawDesign(context, artwork, document, { mode = "editor", visible = {}, assetCatalog = ASSET_CATALOG } = {}) {
-  context.fillStyle = "#eef4f7";
-  context.fillRect(0, 0, document.bounds.width, document.bounds.height);
-  for (const object of ordered(document)) {
-    if (visible[object.layer] === false || (mode === "play" && ["spawn", "collision"].includes(object.type))) continue;
-    drawAsset(context, artwork, object.assetId, object.transform, {
-      alpha: object.type === "collision" ? 0.5 : 1, assetCatalog
-    });
-  }
+export function drawDesign(context, artwork, document, {
+  mode = "editor", visible = {}, assetCatalog = ASSET_CATALOG, heatScene = null, heatSeconds = 0,
+  scrollingBackground = null
+} = {}) {
+  const draw = () => {
+    if (scrollingBackground) {
+      context.save();
+      context.beginPath();
+      context.rect(0, 0, scrollingBackground.period, document.bounds.height);
+      context.clip();
+    }
+    context.fillStyle = "#eef4f7";
+    context.fillRect(0, 0, scrollingBackground?.bounds.width ?? document.bounds.width, document.bounds.height);
+    for (const object of ordered(document)) {
+      if (visible[object.layer] === false || (mode === "play" && ["spawn", "collision"].includes(object.type))) continue;
+      if (scrollingBackground?.matches(object, document)) {
+        scrollingBackground.draw(context);
+        continue;
+      }
+      if (heatScene?.drawObject(context, object, document, heatSeconds)) continue;
+      drawAsset(context, artwork, object.assetId, object.transform, {
+        alpha: object.type === "collision" ? 0.5 : 1, assetCatalog, size: object.size,
+        collision: object.collision, heatField: object.heatField
+      });
+    }
+    if (scrollingBackground) context.restore();
+  };
+  if (mode === "play" && scrollingBackground) scrollingBackground.drawCopies(context, draw);
+  else draw();
 }

@@ -6,6 +6,7 @@ import { countSectionExportObjects } from "../../games/astraeum-tower/src/export
 import * as generic from "../../games/generic-grid-v1/src/project.js";
 import { genericPreview, genericSkin } from "../../games/generic-grid-v1/src/runtime.js";
 import { createConnectedPreview, connectedSkin } from "../extensions/connected-play.js";
+import { prepareHeatArtwork } from "../extensions/heat-artwork.js";
 const {
   MAP_CELL_SIZE,
   artworkReplacementAssets,
@@ -50,7 +51,12 @@ import {
 } from "@multiplayer-game/theme-sdk";
 import { ASTRAEUM_PROJECT_ID, ASTRAEUM_FLOOR_1_MAP_ID, ASTRAEUM_MODEL, isProjectMapId } from "../project-identity.js";
 import { importedAssetDefinition } from "../project-assets.js";
-import { sectionOrigin, worldToSection } from "../world-coordinates.js";
+import { MAX_ATTACHED_COLLIDERS, placementColliders, colliderDragMode, dragCollider, isEditablePng, resizePngPlacement, resizePngPlacementFromHandle,
+  validateImageCollider } from "../imported-collision.js";
+import { bindColliderPreview, boxResizeHandles, drawColliderBox, drawColliderPreview } from "./collider-preview.js";
+import { panoramaEditor, panelGuides } from "./panorama-editor.js";
+import { hasVisualMaster } from "../extensions/panorama-visual.js";
+import { sectionOrigin, authoringSpace, panoramaBounds } from "../world-coordinates.js";
 import {
   boundaryEdges,
   createGridRectangleBoundary,
@@ -116,6 +122,7 @@ let playerSettingsReturnFocus = null;
 let playerControllerStatusTimer = null;
 let connectedPlayNoticeDismissed = false;
 const state = {
+  artworkPlayerIndex: 0,
   document: null,
   loadedPayload: null,
   mapSizeDraft: null,
@@ -141,6 +148,8 @@ const state = {
   artwork: null,
   selectedId: null,
   selectedIds: new Set(),
+  colliderEditMode: false,
+  selectedColliderId: null,
   inspectedDecoration: null,
   sections: [],
   archivedSections: [],
@@ -297,7 +306,13 @@ function updatePlayerSettings() {
   const selected = PLAYER_CONTROL_MODES[state.playerControlMode];
   $("#player-mode-summary").textContent = selected.label;
   $("#player-control-mode").value = state.playerControlMode;
-  $("#player-control-bindings").textContent = selected.bindings;
+  $("#player-control-bindings").textContent = state.model === generic.MODEL
+    ? `WASD / Arrow keys: Move.${rootSection()?.document.movementMode === "side-view"
+      ? state.playerControlMode === "keyboard-only" ? " Space: Jump / Flap; in-cycle presses add lift without restarting the wings."
+        : state.playerControlMode === "keyboard-mouse" ? " Right-click: Jump / Flap; in-cycle presses add lift without restarting the wings."
+          : " Jump / Flap requires Keyboard Only or Keyboard + Mouse."
+      : ""}`
+    : selected.bindings;
   const cameraZoom = $("#camera-zoom");
   if (cameraZoom && document.activeElement !== cameraZoom) {
     cameraZoom.value = String(state.document?.cameraZoom ?? towerProject.DEFAULT_CAMERA_ZOOM);
@@ -312,8 +327,57 @@ function updatePlayerSettings() {
     ambient.value = String((rootSection()?.document.ambientBrightness ?? towerLightingSettings.ambientBrightness) * 100);
   }
   $("#player-settings-note").textContent = state.model === generic.MODEL
-    ? "Generic Grid supports WASD and arrow-key movement. Camera zoom is saved with the current level."
+    ? "Generic Grid supports WASD and arrow-key movement. Lives are independent per player. Set artwork on the root section; Save to keep these settings."
     : "Camera zoom is saved with the current level; control mode remains a local browser preference.";
+  const genericSettings = state.model === generic.MODEL;
+  $("#generic-player-sprites").hidden = !genericSettings;
+  const player2 = state.artworkPlayerIndex === 1;
+  const inherited = player2 && !rootSection()?.document.player2Sprites;
+  $("#player-sprite-player").value = String(state.artworkPlayerIndex);
+  $("#player-sprite-player").disabled = !genericSettings || cameraZoom.disabled;
+  $("#player-sprite-inherit-control").hidden = !player2;
+  $("#player-sprite-inherit").checked = inherited;
+  $("#player-sprite-inherit").disabled = !genericSettings || cameraZoom.disabled ||
+    activeSection()?.mapId !== state.identity?.mapId;
+  const sprites = player2 ? rootSection()?.document.player2Sprites ?? rootSection()?.document.playerSprites
+    : rootSection()?.document.playerSprites;
+  const root = rootSection()?.document;
+  const lives = generic.playerLivesSettings(root, state.artworkPlayerIndex);
+  $("#player-starting-lives").value = String(lives.count);
+  $("#player-infinite-lives").checked = lives.infinite;
+  $("#player-infinite-lives").disabled = !genericSettings || cameraZoom.disabled || !root;
+  $("#player-starting-lives").disabled = $("#player-infinite-lives").disabled || lives.infinite;
+  const sideView = root?.movementMode === "side-view";
+  const limit = root?.jumpsPerAirtime ?? 1;
+  $("#generic-movement-mode").value = sideView ? "side-view" : "top-down";
+  $("#generic-movement-mode").disabled = $("#player-sprite-inherit").disabled;
+  $("#generic-jumps-control").hidden = !sideView;
+  $("#generic-jumps").value = limit === "unlimited" ? "unlimited" : limit === 1 ? "one" : "fixed";
+  $("#generic-jumps").disabled = $("#generic-movement-mode").disabled;
+  $("#generic-jump-count-control").hidden = limit === "unlimited" || limit === 1;
+  $("#generic-jump-count").value = String(Number.isInteger(limit) && limit > 1 ? limit : 2);
+  $("#generic-jump-count").disabled = $("#generic-movement-mode").disabled;
+  const bump = $("#generic-bump-on-jump");
+  bump.value = String(root?.bumpOnJump ?? 50);
+  bump.disabled = $("#generic-movement-mode").disabled;
+  $("#generic-bump-on-jump-value").textContent = `${bump.value}%`;
+  for (const [slot, format, control = slot] of [["idle", "png"], ["walk", "gif"], ["flap", "gif"], ["airIdle", "png", "air-idle"]]) {
+    const select = $(`#player-sprite-${control}`);
+    const defaultOption = document.createElement("option");
+    defaultOption.value = "";
+    defaultOption.textContent = slot === "airIdle" ? "Use Idle while airborne"
+      : `Default ${slot === "idle" ? "player circle" : "(no animation)"}`;
+    select.replaceChildren(defaultOption);
+    for (const asset of state.importedAssets.filter(record =>
+      (format === "png" || record.category === "character") && (record.format ?? "png") === format)) {
+      const option = document.createElement("option");
+      option.value = asset.assetId;
+      option.textContent = asset.name;
+      select.append(option);
+    }
+    select.value = sprites?.[slot] ?? "";
+    select.disabled = inherited || !genericSettings || cameraZoom.disabled || activeSection()?.mapId !== state.identity?.mapId;
+  }
 }
 
 function updatePlayerControllerStatus(status, id = "") {
@@ -390,12 +454,15 @@ async function loadProjectAssets(projectId, model) {
     const imageResponse = await studioFetch(`${projectAssetsUrl(projectId)}/${record.assetId}`);
     if (!imageResponse.ok) throw new Error(`Could not load imported image ${record.name}.`);
     const image = new Image();
-    const imageUrl = URL.createObjectURL(await imageResponse.blob());
+    const blob = await imageResponse.blob();
+    const gif = record.format === "gif";
+    const imageUrl = gif ? `data:image/gif;base64,${bytesToBase64(new Uint8Array(await blob.arrayBuffer()))}`
+      : URL.createObjectURL(blob);
     image.src = imageUrl;
     try {
       await image.decode();
     } finally {
-      URL.revokeObjectURL(imageUrl);
+      if (!gif) URL.revokeObjectURL(imageUrl);
     }
     if (image.naturalWidth !== record.width || image.naturalHeight !== record.height) {
       throw new Error(`Imported image ${record.name} dimensions do not match its catalog.`);
@@ -410,8 +477,15 @@ const selectedObject = () => state.document?.objects.find(object => object.id ==
 const selectedObjects = () => state.document?.objects.filter(object => state.selectedIds.has(object.id)) ?? [];
 const isSelectable = object => state.layers[object.layer].visible && !state.layers[object.layer].locked;
 const layerName = id => DESIGN_LAYERS.find(layer => layer.id === id).name;
-const mapBounds = () => state.document?.bounds ?? FLOOR1_BOUNDS;
+const panorama = panoramaEditor(render, $);
+const spanFor = (design = state.document) => state.model === generic.MODEL
+  ? panoramaBounds(design, ASSET_CATALOG) : null;
+const mapBounds = () => spanFor() ?? state.document?.bounds ?? FLOOR1_BOUNDS;
+const locate = (x, y) => authoringSpace(state.sections, ASSET_CATALOG).locate(x, y);
 function levelBounds() {
+  if (spanFor() && activeSection()) {
+    return { ...sectionOrigin(activeSection().gridX, activeSection().gridY), ...mapBounds() };
+  }
   if (!state.sections.length) return mapBounds();
   const points = state.sections.map(section => {
     const origin = sectionOrigin(section.gridX, section.gridY);
@@ -426,10 +500,15 @@ function levelBounds() {
 
 function setSelection(ids, preferredId = null) {
   state.inspectedDecoration = null;
+  const previous = [...state.selectedIds].sort().join(",");
   const available = new Set(state.document?.objects.map(object => object.id) ?? []);
   state.selectedIds = new Set([...ids].filter(id => available.has(id)));
   state.selectedId = preferredId && state.selectedIds.has(preferredId)
     ? preferredId : [...state.selectedIds].at(-1) ?? null;
+  if ([...state.selectedIds].sort().join(",") !== previous || state.selectedIds.size !== 1) {
+    state.colliderEditMode = false;
+    state.selectedColliderId = null;
+  }
   for (const object of selectedObjects()) state.openGroups.add(object.layer);
 }
 
@@ -476,6 +555,13 @@ function updateMapSettings() {
   }
   const next = { width: Number(draft.width), height: Number(draft.height) };
   const message = $("#map-size-error");
+  $("#expand-map-note").hidden = Boolean(spanFor());
+  if (spanFor()) {
+    width.max = String(bounds.width);
+    width.disabled = height.disabled = $("#apply-map-size").disabled = $("#cancel-map-size").disabled = true;
+    message.textContent = "Panorama dimensions follow the background aspect ratio and level height.";
+    return;
+  }
   if (state.sections.length > 1) {
     message.textContent = "Section dimensions are fixed; use Add Section to expand this level.";
     width.disabled = true;
@@ -652,6 +738,8 @@ function redo() {
 }
 
 function applyHistory(from, to, message) {
+  const hasPanorama = () => state.document.objects.some(o => o.scrollingBackground);
+  const hadPanorama = hasPanorama();
   const entry = from.at(-1);
   const membership = entry.membership?.kind === "draft-add"
     ? { ...entry.membership, present: !entry.membership.present,
@@ -666,6 +754,10 @@ function applyHistory(from, to, message) {
     ...(membership ? { membership } : {}) };
   try {
     restoreHistory(entry);
+    if (hadPanorama !== hasPanorama()) {
+      if (spanFor()) fitPanorama(startPanel());
+      else { state.zoom = Math.max(0.25, state.zoom); centerCamera(); }
+    }
     from.pop();
     to.push(inverse);
     refreshChrome();
@@ -747,12 +839,14 @@ function refreshChrome({ structure = true } = {}) {
   $("#play").title = usesConnectedPreview()
     ? state.model === ASTRAEUM_MODEL
       ? "Play all sections with combat and authored stairs exits. Doors are decorative."
-      : "Play all sections of this level (movement, camera and collision only)."
+      : "Play all sections of this level, including opt-in Heat Fields and health."
     : pendingGesture ? "Apply or cancel the current edit before Play." : "Play this level.";
   $("#play-limitation").hidden = connectedPlayNoticeDismissed || !usesConnectedPreview();
   for (const id of ["save", "play", "open-game", "new-game", "import-assets"]) {
     $(`#${id}`).disabled ||= state.levelBusy || state.switching;
   }
+  $("#delete-asset").disabled = $("#import-assets").disabled || state.tool === "select" ||
+    !ASSET_CATALOG[state.placeAssetId]?.importedInfo;
   const levelDisabled = !loaded || isPlaying() || state.saving || state.switching || state.creating || state.levelBusy || pendingGesture;
   $(".workspace").inert = state.switching || state.creating || state.levelBusy;
   $(".hierarchy").inert = Boolean(state.fillPreview || state.boundaryDraft);
@@ -767,7 +861,7 @@ function refreshChrome({ structure = true } = {}) {
   $("#level-recovery").inert = levelDisabled;
   $("#undo").disabled = state.undo.length === 0 || levelDisabled;
   $("#redo").disabled = state.redo.length === 0 || levelDisabled;
-  $("#duplicate-selection").disabled = !loaded || !selectedObjects().length || isPlaying() ||
+  $("#duplicate-selection").disabled = selectedObjects().some(o => o.scrollingBackground) || !loaded || !selectedObjects().length || isPlaying() ||
     state.saving || state.switching || state.creating || state.levelBusy || pendingGesture;
   $("#clear-level-contents").disabled = !loaded || isPlaying() || state.saving ||
     state.switching || state.creating || state.levelBusy || pendingGesture;
@@ -817,8 +911,17 @@ function refreshChrome({ structure = true } = {}) {
     : levelBoundary() ? "Custom boundary is active; Reset restores the section union."
       : "Default boundary is the union of existing sections.";
   $("#section-select").disabled = levelDisabled;
-  $("#section-add").disabled = levelDisabled || !state.persisted || state.sections.length >= 16 || Boolean(state.pendingSectionSave);
-  $("#section-add").title = !state.persisted ? "Save this initial level before adding sections."
+  const span = spanFor();
+  $("#panorama-tools").hidden = !span;
+  $("#editor-boundary-option").disabled = Boolean(span);
+  if (span) {
+    $("#panorama-panel").max = String(Math.ceil(span.width / span.height));
+    $("#panorama-count").textContent = "of " + $("#panorama-panel").max;
+    $("#panorama-settings").disabled = levelDisabled;
+    $("#panorama-fit").disabled = $("#panorama-panel").disabled = Boolean(pendingGesture);
+  }
+  $("#section-add").disabled = Boolean(span) || levelDisabled || !state.persisted || state.sections.length >= 16 || Boolean(state.pendingSectionSave);
+  $("#section-add").title = span ? "A panorama uses one continuous section." : !state.persisted ? "Save this initial level before adding sections."
     : state.pendingSectionSave ? "Retry the pending save before adding another section."
     : state.sections.length >= 16 ? "This level reached the 16-section limit." : "Choose a side of the selected section.";
   const archiveFull = state.archivedSections.length >= 16 && !activeSection()?.isNew;
@@ -966,7 +1069,7 @@ function updateHierarchy() {
         glyph.className = `type-glyph type-${object.type}`;
         glyph.textContent = unresolvedItem ? "⚠" : { "terrain-tile": "▦", wall: "▧", prop: "◆", item: "✦", spawn: "◎", collision: "▢" }[object.type];
         const label = document.createElement("span");
-        label.textContent = object.id;
+        label.textContent = object.scrollingBackground ? "Backdrop · " + ASSET_CATALOG[object.assetId].label : object.id;
         item.append(glyph, label);
         if (unresolvedItem) {
           item.classList.add("unresolved");
@@ -1158,6 +1261,137 @@ function updateExitInspector(object) {
   })();
 }
 
+function heatBackgroundChoices() {
+  const sections = state.sections.length ? state.sections : [{ document: state.document }];
+  return sections.flatMap(section => {
+    const design = section.sectionId === state.activeSectionId ? state.document : section.document;
+    return design.objects.filter(object => object.heatBackground).map(object => ({
+      value: JSON.stringify({ mapId: design.id, objectId: object.id }),
+      label: `${ASSET_CATALOG[object.assetId].label} - ${design.name} / ${object.id}`
+    }));
+  });
+}
+
+function updateHeatInspector(object, asset) {
+  const genericModel = state.model === generic.MODEL;
+  $("#heat-inspector").hidden = !genericModel;
+  if (!genericModel) return;
+  const standalone = Boolean(asset.heatFieldTool);
+  $("#scrolling-background-control").hidden = !asset.imported;
+  $("#scrolling-background").checked = Boolean(object.scrollingBackground);
+  $("#scrolling-background-help").hidden = !object.scrollingBackground;
+  const source = $("#panorama-source");
+  $("#panorama-source-row").hidden = !object.scrollingBackground || asset.importedInfo?.format !== "gif";
+  if (!$("#panorama-source-row").hidden) {
+    const choices = Object.entries(ASSET_CATALOG).filter(([, candidate]) =>
+      candidate.importedInfo?.format === "gif" &&
+      candidate.size.width * asset.size.height === asset.size.width * candidate.size.height);
+    source.replaceChildren(...choices.map(([id, candidate]) =>
+      new Option(candidate.label + (hasVisualMaster(id) ? " · HD" : ""), id, false, id === object.assetId)));
+  }
+  $("#heat-background-control").hidden = !asset.imported;
+  $("#heat-background").checked = Boolean(object.heatBackground);
+  $("#heat-receiver-control").hidden = !isEditablePng(asset);
+  $("#heat-receiver").checked = Boolean(object.heatReceiver);
+  $("#heat-receiver").disabled = !object.heatReceiver && !placementColliders(object).length;
+  $("#heat-receiver-settings").hidden = !object.heatReceiver;
+  const select = (id, choices, value, placeholder) => {
+    const control = $(id);
+    control.replaceChildren(...[{ value: "", label: placeholder }, ...choices].map(choice => {
+      const option = document.createElement("option");
+      option.value = choice.value;
+      option.textContent = choice.label;
+      return option;
+    }));
+    control.value = value ?? "";
+  };
+  select("#heat-background-source", heatBackgroundChoices(),
+    object.heatReceiver?.background ? JSON.stringify(object.heatReceiver.background) : "",
+    "Choose an active heat background (required)");
+  $("#heat-contact-dps").value = String(object.heatReceiver?.peakDamagePerSecond ?? 25);
+  $("#heat-attach-control").hidden = standalone || !asset.imported;
+  $("#heat-attach").checked = Boolean(object.heatField);
+  $("#heat-field-settings").hidden = !object.heatField;
+  $("#heat-source-control").hidden = !standalone;
+  select("#heat-source", Object.entries(ASSET_CATALOG).filter(([, definition]) => definition.imported)
+    .map(([value, definition]) => ({ value, label: definition.label })),
+  object.heatField?.sourceAssetId, "Choose imported PNG/GIF artwork (required)");
+  $("#heat-peak-dps").value = String(object.heatField?.peakDamagePerSecond ?? 25);
+  $("#heat-size-controls").hidden = !standalone;
+  const bounds = objectBounds(object);
+  $("#heat-width").value = String(bounds.width);
+  $("#heat-height").value = String(bounds.height);
+  $("#object-health").checked = object.type === "spawn" || Boolean(object.health);
+  $("#object-health").disabled = object.type === "spawn";
+  $("#health-settings").hidden = object.type !== "spawn" && !object.health;
+  $("#object-max-hp").value = String(object.health?.maxHp ?? 100);
+}
+
+function changeHeatSetting(id) {
+  const object = selectedObject();
+  if (!object || state.model !== generic.MODEL || isPlaying()) return;
+  try {
+    const updated = structuredClone(object);
+    const number = id => {
+      if (!$(`#${id}`).value.trim()) throw new TypeError("Enter a number before applying this heat/health setting.");
+      return Number($(`#${id}`).value);
+    };
+    if (id === "scrolling-background") {
+      if ($("#scrolling-background").checked) {
+        if (state.sections.length !== 1 || levelBoundary()) throw new Error("Use one section and reset any custom boundary first.");
+        if (placementColliders(object).length) throw new Error("Use a decorative background. Remove its colliders first.");
+        updated.scrollingBackground = true;
+      } else {
+        if (state.document.objects.some(o => {
+          const r = objectBounds(o);
+          return o !== object && r.x + r.width > state.document.bounds.width;
+        })) throw new Error("Move objects back inside the original map before disabling the panorama.");
+        delete updated.scrollingBackground;
+      }
+    } else if (id === "panorama-source" && object.scrollingBackground) {
+      updated.assetId = $("#panorama-source").value;
+      if (updated.heatField) updated.heatField.sourceAssetId = updated.assetId;
+      updated.transform = clampTransform(updated.assetId, updated.transform, state.document.bounds);
+    } else if (id === "heat-background") {
+      if ($("#heat-background").checked) updated.heatBackground = true;
+      else delete updated.heatBackground;
+    } else if (id === "heat-receiver") {
+      const firstBackground = heatBackgroundChoices()[0];
+      if ($("#heat-receiver").checked) updated.heatReceiver = {
+        background: firstBackground ? JSON.parse(firstBackground.value) : null,
+        peakDamagePerSecond: 25
+      };
+      else delete updated.heatReceiver;
+    } else if (id === "heat-background-source") {
+      updated.heatReceiver.background = $("#heat-background-source").value
+        ? JSON.parse($("#heat-background-source").value) : null;
+    } else if (id === "heat-contact-dps") {
+      updated.heatReceiver.peakDamagePerSecond = number("heat-contact-dps");
+    } else if (id === "heat-attach") {
+      if ($("#heat-attach").checked) updated.heatField = { sourceAssetId: object.assetId, peakDamagePerSecond: 25 };
+      else delete updated.heatField;
+    } else if (id === "heat-source") updated.heatField.sourceAssetId = $("#heat-source").value || null;
+    else if (id === "heat-peak-dps") updated.heatField.peakDamagePerSecond = number("heat-peak-dps");
+    else if (id === "heat-width" || id === "heat-height") updated.size = {
+      width: number("heat-width"), height: number("heat-height")
+    };
+    else if (id === "object-health") {
+      if ($("#object-health").checked) updated.health = { maxHp: 100 };
+      else delete updated.health;
+    } else if (id === "object-max-hp") updated.health = { maxHp: number("object-max-hp") };
+    commitDocument({ ...state.document, objects: state.document.objects.map(candidate =>
+      candidate.id === object.id ? updated : candidate) });
+    if (id === "scrolling-background") {
+      if (updated.scrollingBackground) fitPanorama(startPanel());
+      else { state.zoom = Math.max(0.25, state.zoom); centerCamera(); refreshChrome(); }
+    }
+    setStatus("Background/heat/health setting updated. Save to persist; Undo with Ctrl+Z.");
+  } catch (error) {
+    setStatus(`Background/heat/health edit rejected: ${error.message}`, true);
+    refreshAfterOperation();
+  }
+}
+
 function updateInspector() {
   updateUnresolvedSummary();
   const object = selectedObject();
@@ -1181,28 +1415,80 @@ function updateInspector() {
   }
   if (!object) return;
   const asset = ASSET_CATALOG[object.assetId];
+  updateHeatInspector(object, asset);
   const bounds = objectBounds(object);
   const unresolved = isUnresolvedCollision(object);
   $("#object-id").value = object.id;
   $("#object-type").textContent = unresolved ? `${UNRESOLVED_LABEL} (${OBJECT_TYPES[object.type].label.toLowerCase()})`
-    : asset.importedInfo ? `${OBJECT_TYPES[object.type].label} · ${asset.importedInfo.category} artwork (visual only)`
+    : asset.importedInfo ? `${OBJECT_TYPES[object.type].label} · ${asset.importedInfo.category} artwork`
       : OBJECT_TYPES[object.type].label;
   $("#object-asset").textContent = `${asset.label} (${object.assetId})`;
   $("#object-layer").textContent = `${layerName(object.layer)} (fixed by type)`;
   $("#object-order").textContent = String(object.order);
-  $("#object-size").textContent = `${bounds.width} × ${bounds.height} px`;
+  const displaySize = object.scrollingBackground ? mapBounds() : bounds;
+  $("#object-size").textContent = `${displaySize.width} × ${displaySize.height} px`;
   for (const [axis, field] of [["x", $("#object-x")], ["y", $("#object-y")]]) {
-    if (document.activeElement !== field) field.value = String(object.transform[axis]);
+    field.disabled = Boolean(object.scrollingBackground);
+    if (document.activeElement !== field) field.value = object.scrollingBackground ? "0" : String(object.transform[axis]);
     field.step = asset.snap.forced ? String(CELL) : "1";
   }
+
   const collision = $("#object-collision");
-  collision.checked = Boolean(object.collision);
-  collision.disabled = asset.collision !== "optional";
+  const pngColliders = isEditablePng(asset) ? placementColliders(object) : [];
+  collision.checked = pngColliders.length > 0 || Boolean(object.collision);
+  collision.disabled = Boolean(object.scrollingBackground) || asset.collision !== "optional";
   $("#object-collision-label").textContent = asset.collision === "none"
     ? "No collision (asset defines none)"
     : asset.collision === "required"
       ? `Collision ${asset.collisionBox.width} × ${asset.collisionBox.height} (required)`
       : `Collision ${asset.collisionBox.width} × ${asset.collisionBox.height} (optional)`;
+  $("#png-placement-fields").hidden = Boolean(object.scrollingBackground) || !isEditablePng(asset);
+  if (isEditablePng(asset)) {
+    const colliders = placementColliders(object);
+    $("#object-collision-label").textContent = colliders.length
+      ? `Solid · ${colliders.length} box${colliders.length === 1 ? "" : "es"} (this placement)`
+      : "Decorative (this placement)";
+    const colliderEditor = $("#png-collider-editor");
+    colliderEditor.hidden = false;
+    const editButton = $("#edit-colliders");
+    editButton.textContent = state.colliderEditMode ? "Done Editing Colliders" : "Edit Colliders";
+    editButton.setAttribute("aria-pressed", String(state.colliderEditMode));
+    editButton.disabled = isPlaying() || state.saving || state.switching;
+    $("#add-box-collider").disabled = isPlaying() || state.saving || state.switching ||
+      (object.attachedColliders?.length ?? 0) >= MAX_ATTACHED_COLLIDERS;
+    const selectedCollider = colliders.find(collider => collider.id === state.selectedColliderId) ??
+      colliders.find(collider => collider.id === "primary") ?? colliders[0];
+    if (state.colliderEditMode) state.selectedColliderId = selectedCollider?.id ?? null;
+    $("#remove-box-collider").disabled = !state.colliderEditMode || !selectedCollider ||
+      isPlaying() || state.saving || state.switching;
+    const colliderList = $("#object-collider-list");
+    colliderList.hidden = !state.colliderEditMode;
+    colliderList.replaceChildren(...colliders.map((collider, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "collider-list-item";
+      button.dataset.colliderId = collider.id;
+      button.setAttribute("aria-pressed", String(collider.id === (selectedCollider?.id ?? null)));
+      button.textContent = `${collider.id === "primary" ? "Stock box" : `Attached ${collider.id}`} · ` +
+        `${Math.round(collider.width)} × ${Math.round(collider.height)} px`;
+      return button;
+    }));
+    $("#collider-edit-help").hidden = !state.colliderEditMode;
+    $("#object-collider-fields").hidden = !selectedCollider;
+    for (const key of ["width", "height"]) $(`#object-${key}`).value = String(bounds[key]);
+    if (selectedCollider) {
+      for (const key of ["x", "y", "width", "height"]) {
+        $(`#object-collider-${key}`).value = String(key === "x" || key === "y"
+          ? selectedCollider[key] - bounds[key] : selectedCollider[key]);
+      }
+    }
+  } else {
+    $("#png-collider-editor").hidden = true;
+    $("#object-collider-fields").hidden = true;
+  }
+  if (object.type === "collision") {
+    $("#object-collision-label").textContent = `Standalone box · ${bounds.width} × ${bounds.height} px`;
+  }
   const badge = PLAY_BADGES[asset.play];
   $("#object-play").textContent = `${badge.text}. ${asset.playNote}`;
   $("#object-play").className = `play-note ${asset.play}`;
@@ -1227,7 +1513,7 @@ function updateInspector() {
   }
   $("#delete-object").hidden = unresolved;
   const requiredNonSpawn = Boolean(asset.required && object.type !== "spawn");
-  $("#delete-object").disabled = requiredNonSpawn;
+  $("#delete-object").disabled = Boolean(object.scrollingBackground) || requiredNonSpawn;
   $("#delete-object").title = requiredNonSpawn ? `${asset.label} is required; move it instead.` : "Delete (Del)";
 }
 
@@ -1254,7 +1540,9 @@ function updateSelectionInspector(objects) {
   const collision = $("#selection-collision");
   const collisionLabel = $("#selection-collision-label");
   const collisionEditable = objects.every(object => ASSET_CATALOG[object.assetId].collision === "optional");
-  const collisionValues = objects.map(object => Boolean(object.collision));
+  const collisionValues = objects.map(object =>
+    isEditablePng(ASSET_CATALOG[object.assetId])
+      ? placementColliders(object).length > 0 : Boolean(object.collision));
   const mixedCollision = collisionValues.some(value => value !== collisionValues[0]);
   collision.checked = collisionValues.every(Boolean);
   collision.indeterminate = mixedCollision;
@@ -1337,7 +1625,7 @@ function configureResolveActions() {
 function revealSelection(id = state.selectedId) {
   if (id) {
     const object = state.document.objects.find(item => item.id === id);
-    if (!object) return;
+    if (!object || object.scrollingBackground) return;
     const bounds = objectBounds(object);
     const origin = activeSection() ? sectionOrigin(activeSection().gridX, activeSection().gridY) : { x: 0, y: 0 };
     const worldBounds = { x: bounds.x + origin.x, y: bounds.y + origin.y };
@@ -1393,7 +1681,7 @@ function sceneCanvas(design = state.document, section = activeSection()) {
   drawDesign(sceneContext, state.artwork, design, {
     grid: floorDocumentGrid(design),
     mode: "editor",
-    visible,
+    visible: { ...visible, collision: false },
     decorations: design.objects.length > 0
   });
   scene.document = design;
@@ -1497,49 +1785,100 @@ function drawMap() {
     const origin = sectionOrigin(section.gridX, section.gridY);
     const visibleWidth = state.viewportWidth / state.zoom;
     const visibleHeight = state.viewportHeight / state.zoom;
-    if (origin.x + 2048 < state.cameraX || origin.y + 2048 < state.cameraY ||
+    const span = spanFor(section.document);
+    const extent = span ?? section.document.bounds;
+    if (origin.x + extent.width < state.cameraX || origin.y + extent.height < state.cameraY ||
         origin.x > state.cameraX + visibleWidth || origin.y > state.cameraY + visibleHeight) continue;
-    context.drawImage(sceneCanvas(section.document, section), origin.x, origin.y);
+    if (span) {
+      context.save();
+      context.translate(origin.x, origin.y);
+      drawDesign(context, state.artwork, section.document, {
+        mode: "editor", visible: { ...visibleLayers(), collision: false },
+        scrollingBackground: panorama.projection(section.document, span, ASSET_CATALOG, state.artwork)
+      });
+      context.restore();
+      const panel = $("#panorama-panel");
+      if (document.activeElement !== panel) {
+        panel.placeholder = "All";
+        panel.value = state.cameraX <= origin.x && state.cameraX + visibleWidth >= origin.x + span.width
+          ? "" : String(Math.max(1, Math.min(Number(panel.max),
+            1 + Math.floor((state.cameraX + visibleWidth / 2 - origin.x) / span.height))));
+      }
+      if (state.showGrid) panelGuides(context, span, origin, state.zoom, state.cameraX, state.viewportWidth);
+    } else context.drawImage(sceneCanvas(section.document, section), origin.x, origin.y);
     context.strokeStyle = "#ffd16688";
     context.lineWidth = 2 / state.zoom;
-    context.strokeRect(origin.x, origin.y, Math.max(2048, section.document.bounds.width),
-      Math.max(2048, section.document.bounds.height));
-    if (state.showGrid) {
+    context.strokeRect(origin.x, origin.y, span?.width ?? Math.max(2048, extent.width),
+      span?.height ?? Math.max(2048, extent.height));
+    if (state.showGrid && (!span || state.zoom >= 0.22)) {
       context.save();
       context.strokeStyle = "#d4e4f21b";
       context.lineWidth = 1 / state.zoom;
       context.beginPath();
-      for (let x = 0; x <= section.document.bounds.width; x += CELL) {
+      for (let x = 0; x <= extent.width; x += CELL) {
         context.moveTo(origin.x + x, origin.y);
-        context.lineTo(origin.x + x, origin.y + section.document.bounds.height);
+        context.lineTo(origin.x + x, origin.y + extent.height);
       }
-      for (let y = 0; y <= section.document.bounds.height; y += CELL) {
+      for (let y = 0; y <= extent.height; y += CELL) {
         context.moveTo(origin.x, origin.y + y);
-        context.lineTo(origin.x + section.document.bounds.width, origin.y + y);
+        context.lineTo(origin.x + extent.width, origin.y + y);
       }
       context.stroke();
       context.restore();
     }
   }
   drawBoundaryOverlay();
+  for (const section of sections) {
+    const origin = sectionOrigin(section.gridX, section.gridY);
+    for (const object of section.document.objects) {
+      if ((object.type !== "collision" && !isEditablePng(ASSET_CATALOG[object.assetId])) ||
+          !state.layers[object.layer]?.visible ||
+          (section.sectionId === state.activeSectionId && state.selectedIds.has(object.id))) continue;
+      for (const collider of placementColliders(object)) {
+        drawColliderBox(context, { ...collider, x: origin.x + collider.x, y: origin.y + collider.y },
+          { zoom: state.zoom });
+      }
+    }
+  }
   const line = 1 / state.zoom;
   const activeOrigin = activeSection() ? sectionOrigin(activeSection().gridX, activeSection().gridY) : { x: 0, y: 0 };
   for (const selected of selectedObjects()) {
+    if (selected.scrollingBackground) continue;
     const bounds = objectBounds(selected);
     context.save();
-    context.strokeStyle = "#ffcc55";
-    context.lineWidth = 2 * line;
-    context.strokeRect(activeOrigin.x + bounds.x, activeOrigin.y + bounds.y, bounds.width, bounds.height);
-    const rect = collisionRect(selected);
-    if (rect) {
-      context.strokeStyle = "#59d8ff";
-      context.setLineDash([3 * line, 2 * line]);
-      context.lineWidth = line;
-      context.strokeRect(activeOrigin.x + rect.x, activeOrigin.y + rect.y, rect.width, rect.height);
+    if (selected.type !== "collision" && !state.colliderEditMode) {
+      context.strokeStyle = "#ffcc55";
+      context.lineWidth = 2 * line;
+      context.strokeRect(activeOrigin.x + bounds.x, activeOrigin.y + bounds.y, bounds.width, bounds.height);
+      context.fillStyle = "#ffcc55";
+      context.fillRect(activeOrigin.x + selected.transform.x - 2 * line,
+        activeOrigin.y + selected.transform.y - 2 * line, 4 * line, 4 * line);
     }
-    context.setLineDash([]);
-    context.fillStyle = "#ffcc55";
-    context.fillRect(activeOrigin.x + selected.transform.x - 2 * line, activeOrigin.y + selected.transform.y - 2 * line, 4 * line, 4 * line);
+    const activeId = state.tool === "select" && state.selectedIds.size === 1 && isSelectable(selected)
+      ? selected.type === "collision" ? "primary" : state.colliderEditMode ? state.selectedColliderId : null : null;
+    const colliders = placementColliders(selected).sort((a, b) => Number(a.id === activeId) - Number(b.id === activeId));
+    for (const collider of colliders) {
+      drawColliderBox(context, { ...collider, x: activeOrigin.x + collider.x, y: activeOrigin.y + collider.y },
+        { selected: collider.id === activeId, zoom: state.zoom });
+    }
+    context.restore();
+  }
+  const selectedPng = selectedObjects().length === 1 ? selectedObject() : null;
+  if (state.tool === "select" && !state.colliderEditMode && selectedPng && !selectedPng.scrollingBackground && isSelectable(selectedPng) &&
+      isEditablePng(ASSET_CATALOG[selectedPng.assetId])) {
+    const bounds = objectBounds(selectedPng);
+    const handles = boxResizeHandles(bounds);
+    const size = 8 * line;
+    context.save();
+    context.fillStyle = "#16191d";
+    context.strokeStyle = "#ffcc55";
+    context.lineWidth = line;
+    for (const handle of handles) {
+      const x = activeOrigin.x + handle.x;
+      const y = activeOrigin.y + handle.y;
+      context.fillRect(x - size / 2, y - size / 2, size, size);
+      context.strokeRect(x - size / 2, y - size / 2, size, size);
+    }
     context.restore();
   }
   if (state.pointerMode === "marquee" && state.pointerStart) {
@@ -1678,6 +2017,27 @@ function resize() {
   render();
 }
 
+function startPanel() {
+  const id = state.artworkPlayerIndex === 1 ? "generic-player-2" : "generic-player";
+  const start = state.document.objects.find(o => o.assetId === id);
+  return start ? 1 + Math.floor((start.transform.x + 16) / mapBounds().height) : 1;
+}
+
+function fitPanorama(panel = 0) {
+  if (!spanFor()) return;
+  $("#panorama-tools").hidden = false;
+  resize();
+  const bounds = levelBounds();
+  const width = panel ? bounds.height : bounds.width;
+  state.zoom = Math.min(4, state.viewportWidth / width, state.viewportHeight / bounds.height) * 0.92;
+  centerCamera();
+  if (panel) {
+    const left = (panel - 1) * width;
+    state.cameraX = bounds.x + left + Math.min(width, bounds.width - left) / 2 - state.viewportWidth / state.zoom / 2;
+  }
+  refreshChrome({ structure: false });
+}
+
 function centerCamera() {
   const bounds = levelBounds();
   state.cameraX = bounds.x + (bounds.width - state.viewportWidth / state.zoom) / 2;
@@ -1687,7 +2047,7 @@ function centerCamera() {
 function setZoom(nextZoom, anchorX = state.viewportWidth / 2, anchorY = state.viewportHeight / 2) {
   const worldX = state.cameraX + anchorX / state.zoom;
   const worldY = state.cameraY + anchorY / state.zoom;
-  state.zoom = Math.max(0.25, Math.min(4, nextZoom));
+  state.zoom = Math.max(spanFor() ? Math.min(0.25, state.viewportWidth / mapBounds().width * 0.8) : 0.25, Math.min(4, nextZoom));
   state.cameraX = worldX - anchorX / state.zoom;
   state.cameraY = worldY - anchorY / state.zoom;
   refreshChrome({ structure: false });
@@ -1828,7 +2188,7 @@ function previewAt(assetId, point) {
 }
 
 function previewAtWorld(assetId, point) {
-  const local = worldToSection(point.x, point.y);
+  const local = locate(point.x, point.y);
   const section = state.sections.find(item => item.gridX === local.gridX && item.gridY === local.gridY);
   if (!section) return null;
   activateSection(section);
@@ -1872,6 +2232,9 @@ function armPlace(assetId) {
   if (state.tool !== "fill") state.tool = "paint";
   state.preview = null;
   const asset = ASSET_CATALOG[assetId];
+  if (state.tool === "fill" && isEditablePng(asset)) {
+    state.fillSettings.collision = Boolean(asset.defaultCollision);
+  }
   setStatus(`${state.tool === "fill" ? "Rectangle Fill" : "Paint"}: ${asset.label} (Esc to select).` +
     (asset.play === "editor-only" ? " Editor only — no gameplay yet." : ""));
   refreshChrome({ structure: false });
@@ -1886,7 +2249,11 @@ function moveSelectedTo(transform, { snap = false } = {}) {
   const asset = ASSET_CATALOG[object.assetId];
   let next = { x: Math.round(transform.x), y: Math.round(transform.y) };
   if (snap || asset.snap.forced) next = snapTransform(object.assetId, next);
-  next = clampTransform(object.assetId, next, mapBounds());
+  if (object.size) {
+    const bounds = objectBounds({ ...object, transform: next });
+    next.x += Math.ceil(Math.max(0, -bounds.x)) - Math.ceil(Math.max(0, bounds.x + bounds.width - mapBounds().width));
+    next.y += Math.ceil(Math.max(0, -bounds.y)) - Math.ceil(Math.max(0, bounds.y + bounds.height - mapBounds().height));
+  } else next = clampTransform(object.assetId, next, mapBounds());
   if (next.x === object.transform.x && next.y === object.transform.y) {
     refreshChrome({ structure: false });
     return;
@@ -1925,6 +2292,7 @@ function translatedDocument(before, ids, dx, dy, { snap = false } = {}) {
   if (!objects.length || objects.length !== ids.length || !objects.every(isSelectable)) {
     return { error: "Group move rejected: the selection includes missing, hidden, or locked content." };
   }
+  if (objects.some(o => o.scrollingBackground)) return { error: "Panorama position is automatic." };
   const displacement = snappedDisplacement(objects, dx, dy, snap);
   if (displacement.x === 0 && displacement.y === 0) return { document: before };
   const moved = new Map(objects.map(object => [object.id, {
@@ -1995,6 +2363,7 @@ function applySelectionOffset() {
 function deleteSelected() {
   const objects = selectedObjects();
   if (!objects.length) return;
+  if (objects.some(o => o.scrollingBackground)) return setStatus("Disable scrolling before removing a background.", true);
   const required = objects.find(object =>
     ASSET_CATALOG[object.assetId].required && object.type !== "spawn");
   if (required) {
@@ -2022,6 +2391,7 @@ function duplicateSelection() {
   const objects = selectedObjects().sort((left, right) =>
     layerOrder.get(left.layer) - layerOrder.get(right.layer) || left.order - right.order);
   if (!objects.length) return;
+  if (objects.some(o => o.scrollingBackground)) return setStatus("Only one panorama is supported.", true);
   const unique = objects.find(object => ASSET_CATALOG[object.assetId].unique);
   if (unique) {
     setStatus(`${ASSET_CATALOG[unique.assetId].label} is unique and cannot be duplicated.`, true);
@@ -2069,7 +2439,7 @@ function duplicateSelection() {
 
 function clearCategoryCounts(category) {
   const objects = state.sections.flatMap(section => section.document.objects)
-    .filter(object => object.type === category.type);
+    .filter(object => object.type === category.type && !object.scrollingBackground);
   return {
     affected: objects.filter(object => !state.layers[object.layer].locked).length,
     skipped: objects.filter(object => state.layers[object.layer].locked).length
@@ -2131,7 +2501,7 @@ function clearLevelContents() {
   const types = new Set(CLEAR_CATEGORIES.filter(category => categories.has(category.id)).map(category => category.type));
   if (!types.size) return;
   const before = state.sections.map(section => ({ sectionId: section.sectionId, document: section.document }));
-  const objects = state.sections.flatMap(section => section.document.objects);
+  const objects = state.sections.flatMap(section => section.document.objects).filter(o => !o.scrollingBackground);
   const removed = objects.filter(object => types.has(object.type) && !state.layers[object.layer].locked);
   const skipped = objects.filter(object => types.has(object.type) && state.layers[object.layer].locked).length;
   if (!removed.length) {
@@ -2141,11 +2511,11 @@ function clearLevelContents() {
   }
   try {
     const removedCurrentIds = new Set(activeSection().document.objects
-      .filter(object => types.has(object.type) && !state.layers[object.layer].locked).map(object => object.id));
+      .filter(object => !object.scrollingBackground && types.has(object.type) && !state.layers[object.layer].locked).map(object => object.id));
     const updates = state.sections.map(section => ({
       section,
       document: validateFloorDocument({ ...section.document,
-        objects: section.document.objects.filter(object => !types.has(object.type) ||
+        objects: section.document.objects.filter(object => object.scrollingBackground || !types.has(object.type) ||
           state.layers[object.layer].locked) })
     }));
     pushSectionUndo(before);
@@ -2192,12 +2562,43 @@ function pointerDown(event) {
     event.preventDefault();
     return;
   }
+  if (state.tool === "select" && !event.shiftKey && state.selectedIds.size === 1 &&
+      (state.colliderEditMode || selectedObject()?.type === "collision")) {
+    const object = selectedObject(), asset = object && ASSET_CATALOG[object.assetId];
+    const section = activeSection();
+    const origin = sectionOrigin(section.gridX, section.gridY);
+    const point = { x: worldPoint.x - origin.x, y: worldPoint.y - origin.y };
+    if (object && (isEditablePng(asset) || object.type === "collision") && isSelectable(object) &&
+        beginColliderEdit(object, point, event)) return;
+  }
+  if (state.tool === "select" && !state.colliderEditMode && selectedObjects().length === 1) {
+    const object = selectedObject(), asset = object && ASSET_CATALOG[object.assetId];
+    const currentSection = activeSection();
+    const origin = currentSection ? sectionOrigin(currentSection.gridX, currentSection.gridY) : { x: 0, y: 0 };
+    if (object && !object.scrollingBackground && currentSection && isSelectable(object) && isEditablePng(asset)) {
+      const bounds = objectBounds(object);
+      const point = { x: worldPoint.x - origin.x, y: worldPoint.y - origin.y };
+      const handle = boxResizeHandles(bounds).find(candidate =>
+        Math.abs(point.x - candidate.x) <= 12 / state.zoom &&
+        Math.abs(point.y - candidate.y) <= 12 / state.zoom);
+      if (handle) {
+        state.pointerMode = "png-resize";
+        state.pointerStart = { mode: "png-resize", object, asset, handle: handle.direction,
+          bounds, before: state.document, mapBounds: mapBounds(), error: null };
+        canvas.setPointerCapture(event.pointerId);
+        render();
+        event.preventDefault();
+        return;
+      }
+    }
+  }
   let local;
-  try { local = worldToSection(worldPoint.x, worldPoint.y); }
+  try { local = locate(worldPoint.x, worldPoint.y); }
   catch (error) { setStatus(error.message, true); return; }
   const section = state.sections.find(item => item.gridX === local.gridX && item.gridY === local.gridY);
   if (!section) {
-    setStatus(`No section exists at (${local.gridX}, ${local.gridY}); add it with Add Section.`, true);
+    setStatus(spanFor() ? "Choose a position inside the panorama."
+      : `No section exists at (${local.gridX}, ${local.gridY}); add it with Add Section.`, true);
     return;
   }
   activateSection(section);
@@ -2280,6 +2681,12 @@ function pointerDown(event) {
   } else {
     setSelection(state.selectedIds, object.id);
   }
+  if (!event.shiftKey && state.selectedIds.size === 1 &&
+      (object.type === "collision" || isEditablePng(ASSET_CATALOG[object.assetId]))) {
+    if (beginColliderEdit(object, point, event)) return;
+    state.colliderEditMode = false;
+    state.selectedColliderId = null;
+  }
   state.pointerMode = "move";
   state.pointerStart = { point: worldPoint, before: state.document, id: object.id, ids: [...state.selectedIds], error: null };
   canvas.setPointerCapture(event.pointerId);
@@ -2333,9 +2740,17 @@ function pointerMove(event) {
     render();
     return;
   }
+  if (state.pointerMode === "collider-edit") {
+    updateColliderEdit(point);
+    return;
+  }
+  if (state.pointerMode === "png-resize") {
+    updatePngResize(point);
+    return;
+  }
   if (state.pointerMode === "move") {
     const start = state.pointerStart;
-    const position = worldToSection(point.x, point.y);
+    const position = locate(point.x, point.y);
     if (position.gridX !== activeSection().gridX || position.gridY !== activeSection().gridY) {
       start.error = "Move rejected: objects must remain inside their owning section; cross-section moves are not supported.";
       state.document = start.before;
@@ -2352,7 +2767,7 @@ function pointerMove(event) {
   if (state.pointerMode === "marquee") {
     const start = state.pointerStart;
     start.current = point;
-    const position = worldToSection(point.x, point.y);
+    const position = locate(point.x, point.y);
     if (position.gridX !== start.gridX || position.gridY !== start.gridY) {
       start.error = "Marquee selection is limited to one section.";
       render();
@@ -2367,7 +2782,7 @@ function pointerMove(event) {
         bottom: Math.max(start.anchor.y, point.y) - start.gridY * 2048
       };
       const hits = state.document.objects.filter(object => {
-        if (!isSelectable(object)) return false;
+        if (object.scrollingBackground || !isSelectable(object)) return false;
         const bounds = objectBounds(object);
         return bounds.x <= rect.right && bounds.x + bounds.width >= rect.left &&
           bounds.y <= rect.bottom && bounds.y + bounds.height >= rect.top;
@@ -2384,6 +2799,80 @@ function pointerMove(event) {
     state.paintCursor = point;
     render();
   }
+}
+
+function updatePngResize(worldPoint) {
+  const start = state.pointerStart;
+  const section = activeSection();
+  if (!start || !section) return;
+  const origin = sectionOrigin(section.gridX, section.gridY);
+  try {
+    const resized = resizePngPlacementFromHandle(start.object, start.asset, start.handle, {
+      x: worldPoint.x - origin.x, y: worldPoint.y - origin.y
+    }, start.bounds, start.mapBounds);
+    const originalSize = start.object.size ?? start.asset.size;
+    const unchanged = resized.size.width === originalSize.width && resized.size.height === originalSize.height &&
+      JSON.stringify(resized.transform) === JSON.stringify(start.object.transform) &&
+      JSON.stringify(resized.collision) === JSON.stringify(start.object.collision) &&
+      JSON.stringify(resized.attachedColliders ?? []) === JSON.stringify(start.object.attachedColliders ?? []);
+    state.document = unchanged ? start.before
+      : validateFloorDocument(replaceObject(start.before, start.object.id, resized));
+    start.error = null;
+  } catch (error) {
+    state.document = start.before;
+    start.error = error.message;
+  }
+  refreshChrome({ structure: false });
+}
+
+function beginColliderEdit(object, point, event) {
+  const candidates = placementColliders(object).reverse()
+    .map(box => ({ box, mode: colliderDragMode(box, point,
+      Math.min(6 / state.zoom, box.width / 4, box.height / 4)) }))
+    .filter(candidate => candidate.mode);
+  const selected = candidates.find(candidate => candidate.box.id === state.selectedColliderId);
+  const collider = selected ?? candidates.find(candidate => candidate.mode.kind === "resize") ?? candidates[0];
+  if (!collider) return false;
+  state.colliderEditMode = object.type !== "collision";
+  state.selectedColliderId = collider.box.id;
+  state.pointerMode = "collider-edit";
+  state.pointerStart = {
+    before: state.document, object, colliderId: collider.box.id,
+    rect: { ...collider.box }, mode: collider.mode, point,
+    bounds: object.type === "collision" ? { x: 0, y: 0, ...mapBounds() } : objectBounds(object)
+  };
+  canvas.setPointerCapture(event.pointerId);
+  refreshChrome({ structure: false });
+  render();
+  event.preventDefault();
+  return true;
+}
+
+function updateColliderEdit(worldPoint) {
+  const start = state.pointerStart;
+  const section = activeSection();
+  if (!start || !section) return;
+  const origin = sectionOrigin(section.gridX, section.gridY);
+  const localPoint = { x: worldPoint.x - origin.x, y: worldPoint.y - origin.y };
+  const rect = dragCollider(start.rect, {
+    x: Math.round(localPoint.x - start.point.x),
+    y: Math.round(localPoint.y - start.point.y)
+  }, start.mode, start.bounds);
+  if (["x", "y", "width", "height"].every(key => rect[key] === start.rect[key])) {
+    state.document = start.before;
+    start.error = null;
+    refreshChrome({ structure: false });
+    return;
+  }
+  const updated = replacePlacementCollider(start.object, start.colliderId, rect);
+  try {
+    state.document = validateFloorDocument(replaceObject(start.before, start.object.id, updated));
+    start.error = null;
+  } catch (error) {
+    state.document = start.before;
+    start.error = error.message;
+  }
+  refreshChrome({ structure: false });
 }
 
 function pointerUp(event) {
@@ -2428,7 +2917,25 @@ function pointerUp(event) {
     if (state.fillPreview.error) setStatus(`Rectangle fill preview rejected: ${state.fillPreview.error}.`, true);
     else setStatus(fillSummary(state.fillPreview.plan));
   }
-  if (state.pointerMode === "move") {
+  if (state.pointerMode === "png-resize") {
+    if (event) updatePngResize(worldPointFromClient(event.clientX, event.clientY));
+    const { before, error } = state.pointerStart;
+    if (state.document !== before) {
+      pushUndo(before);
+      setStatus("PNG artwork and attached collider resized proportionally as one edit. Save to persist; Undo with Ctrl+Z.");
+    } else if (error) {
+      setStatus(`PNG resize rejected: ${error}`, true);
+    }
+  } else if (state.pointerMode === "collider-edit") {
+    if (event) updateColliderEdit(worldPointFromClient(event.clientX, event.clientY));
+    const { before, error } = state.pointerStart;
+    if (state.document !== before) {
+      pushUndo(before);
+      setStatus("Box collider edited independently. Save to persist; Undo restores the prior box.");
+    } else if (error) {
+      setStatus(`Collider edit rejected: ${error}`, true);
+    }
+  } else if (state.pointerMode === "move") {
     const { before, id, error } = state.pointerStart;
     if (state.document !== before) {
       pushUndo(before);
@@ -2690,6 +3197,7 @@ function cancelFill() {
 function cancelPointerGesture() {
   if (state.tool === "fill") traceFill("pointer-cancel", { rectangle: state.pointerStart?.rectangle ?? null });
   const mode = state.pointerStart?.mode;
+  if (mode === "png-resize") state.document = state.pointerStart.before;
   state.paintCursor = null;
   state.pointerMode = null;
   state.pointerStart = null;
@@ -2698,6 +3206,7 @@ function cancelPointerGesture() {
   refreshChrome();
   if (mode === "brush") setStatus("Paint stroke cancelled; no sections changed.");
   if (mode === "fill") setStatus("Rectangle fill cancelled; no sections changed.");
+  if (mode === "png-resize") setStatus("PNG resize cancelled; no changes were made.");
   if (mode === "boundary-grid" || mode === "boundary-polygon") {
     setStatus("Playable boundary drawing cancelled; no changes were made.");
   }
@@ -3116,6 +3625,7 @@ function teardownPlay() {
   playHost.hidden = true;
   $("#play-loading").hidden = true;
   editorView.hidden = false;
+  studio.inert = false;
   document.body.classList.remove("is-playing");
   $("#play").hidden = false;
   $("#stop").hidden = true;
@@ -3207,24 +3717,41 @@ async function play() {
   let design;
   let connected;
   const interactionState = state.model === ASTRAEUM_MODEL ? createTowerInteractionState() : null;
+  let playArtwork = state.artwork;
+  const play = state.play, preparation = {};
+  play.phase = "preparing";
+  play.run = preparation;
+  studio.inert = true;
+  studio.dataset.playState = "starting";
+  $("#play-loading").hidden = false;
+  refreshChrome({ structure: false });
   try {
+    if (state.model === generic.MODEL) {
+      playArtwork = await prepareHeatArtwork(
+        state.sections.length ? state.sections : [{ document: state.document }], ASSET_CATALOG, state.artwork);
+    }
+    if (play.run !== preparation) return;
     if (usesConnectedPreview()) {
       connected = createConnectedPreview(state.sections.map(section => ({
         ...section, document: section.sectionId === state.activeSectionId ? state.document : section.document
       })), { mapId: state.identity.mapId, model: state.model, assetCatalog: ASSET_CATALOG,
-        rootDocument: rootSection()?.document, interactionState });
+        rootDocument: rootSection()?.document, interactionState, playerIndex: state.artworkPlayerIndex,
+        artwork: playArtwork });
     } else {
       design = validateFloorDocument(structuredClone(state.document));
       const problems = playStartProblems(design);
       if (problems.length) throw new Error(problems.join(" "));
     }
   } catch (error) {
+    if (play.run !== preparation) return;
+    teardownPlay();
+    refreshChrome({ structure: false });
     showPlayError(error.message);
     return;
   }
-  const play = state.play;
   try {
     play.phase = "starting";
+    studio.inert = false;
     play.run = {};
     play.interactionState = interactionState;
     play.exitSequence = 0;
@@ -3252,7 +3779,7 @@ async function play() {
     await nextFrame();
     await nextFrame();
     play.game = await createLocalGame(connected ? connected.options
-      : state.model === generic.MODEL ? genericPreview(design, ASSET_CATALOG, state.artwork) : {
+      : state.model === generic.MODEL ? genericPreview(design, ASSET_CATALOG, state.artworkPlayerIndex, playArtwork) : {
       moduleFactory: createTowerGameModule(design, ASSET_CATALOG, {
         mapId: state.identity.mapId,
         interactionState
@@ -3264,8 +3791,8 @@ async function play() {
       viewer: { accountId: "aries", role: "player" }
     });
     if (play.phase !== "starting") throw new Error("Play was cancelled.");
-    const playSkin = connected ? connectedSkin(connected, state.artwork, state.playerControlMode)
-      : state.model === generic.MODEL ? genericSkin(design, ASSET_CATALOG, state.artwork)
+    const playSkin = connected ? connectedSkin(connected, playArtwork, state.playerControlMode)
+      : state.model === generic.MODEL ? genericSkin(design, ASSET_CATALOG, playArtwork, state.artworkPlayerIndex, state.playerControlMode)
       : towerSkinFactory(state.artwork, undefined, design, ASSET_CATALOG, state.playerControlMode);
     play.mount = mountLocalPreview(playHost, play.game, playSkin, {
       onInputRejected: () => setStatus("The runtime rejected an input.", true)
@@ -3296,7 +3823,7 @@ async function play() {
     const playControls = connected
       ? state.model === ASTRAEUM_MODEL
         ? "All level sections loaded. Defeat all slimes, then enter an authored stairs rune to continue automatically. Doors are decorative."
-        : "All level sections loaded. Arrows/WASD move; movement, camera and collision only."
+        : "All level sections loaded. Arrows/WASD move; enabled Heat Fields affect health."
       : state.model === generic.MODEL
       ? "Arrows/WASD move the player."
       : "See the displayed controls for the selected mode.";
@@ -3439,7 +3966,7 @@ function configureEvents() {
       refreshChrome({ structure: false });
     });
   }
-  new ResizeObserver(resize).observe(editorView);
+  new ResizeObserver(resize).observe(canvas);
   canvas.addEventListener("pointerdown", pointerDown);
   canvas.addEventListener("pointermove", pointerMove);
   canvas.addEventListener("pointerup", pointerUp);
@@ -3488,7 +4015,7 @@ function configureEvents() {
     if ((event.ctrlKey || event.metaKey) && event.code === "KeyA" &&
         event.target === canvas && document.activeElement === canvas) {
       event.preventDefault();
-      setSelection(state.document.objects.filter(isSelectable).map(object => object.id));
+      setSelection(state.document.objects.filter(o => !o.scrollingBackground && isSelectable(o)).map(object => object.id));
       refreshChrome();
       setStatus(`Selected ${state.selectedIds.size} objects on visible, unlocked layers.`);
       return;
@@ -3528,6 +4055,13 @@ function configureEvents() {
         cancelFill();
         return;
       }
+      if (state.colliderEditMode) {
+        state.colliderEditMode = false;
+        state.selectedColliderId = null;
+        refreshChrome({ structure: false });
+        render();
+        return;
+      }
       if (state.paletteDrag) paletteCancel();
       setTool("select");
       return;
@@ -3541,7 +4075,8 @@ function configureEvents() {
     if ((event.code === "Delete" || event.code === "Backspace") && state.selectedIds.size &&
         event.target === canvas && document.activeElement === canvas) {
       event.preventDefault();
-      deleteSelected();
+      if (state.colliderEditMode) removeSelectedCollider();
+      else deleteSelected();
     }
   });
   window.addEventListener("keyup", event => {
@@ -3566,6 +4101,32 @@ function configureEvents() {
     state.snap = event.target.checked;
     setStatus(state.snap ? "Snapping on: positions snap to the 32 px grid." :
       "Snapping off: free placement (terrain, spawns and the stairs portal still snap).");
+  });
+  $("#panorama-fit").addEventListener("click", () => fitPanorama());
+  canvas.addEventListener("pointerleave", () => {
+    if (!$("#panorama-tools").hidden) panorama.point(null);
+  });
+  $("#panorama-panel").addEventListener("focus", event => event.target.select());
+  $("#panorama-panel").addEventListener("change", event => {
+    const input = event.target;
+    const panel = Math.max(1, Math.min(Number(input.max), Math.round(Number(input.value) || 1)));
+    input.value = String(panel);
+    fitPanorama(panel);
+  });
+  $("#panorama-settings").addEventListener("click", () => {
+    const bg = state.document.objects.find(o => o.scrollingBackground);
+    if (bg) {
+      if (!isSelectable(bg)) return setStatus("Show and unlock the background layer to edit it.", true);
+      setTool("select");
+      selectObject(bg.id);
+      $("#scrolling-background").scrollIntoView({ block: "nearest" });
+    }
+  });
+  canvas.addEventListener("pointermove", event => {
+    if ($("#panorama-tools").hidden) return;
+    const point = worldPointFromClient(event.clientX, event.clientY);
+    const origin = sectionOrigin(activeSection().gridX, activeSection().gridY);
+    panorama.point({ x: point.x - origin.x, y: point.y - origin.y });
   });
   $("#zoom-in").addEventListener("click", () => setZoom(state.zoom * 1.2));
   $("#zoom-out").addEventListener("click", () => setZoom(state.zoom / 1.2));
@@ -3614,6 +4175,7 @@ function configureEvents() {
   configureNewGame();
   configureLevels();
   configureAssetImport();
+  configureAssetDeletion();
   configureGameExport();
   $("#open-cancel").addEventListener("click", () => $("#open-dialog").close());
   $("#switch-cancel").addEventListener("click", () => showSwitchConfirmation(false));
@@ -3638,6 +4200,81 @@ function configureEvents() {
   $("#stop").addEventListener("click", stop);
   $("#player-settings").addEventListener("click", openPlayerSettings);
   $("#player-control-mode").addEventListener("change", event => savePlayerControlMode(event.target.value));
+  $("#player-sprite-player").addEventListener("change", event => {
+    state.artworkPlayerIndex = Number(event.target.value);
+    updatePlayerSettings();
+  });
+  for (const id of ["player-starting-lives", "player-infinite-lives"]) {
+    $(`#${id}`).addEventListener("change", event => {
+      if (event.target.disabled || state.model !== generic.MODEL) return;
+      try {
+        const root = rootSection();
+        if (!root) throw new Error("The level player-settings owner is missing from its section set.");
+        const field = state.artworkPlayerIndex === 1 ? "player2Lives" : "playerLives";
+        const previous = generic.playerLivesSettings(root.document, state.artworkPlayerIndex);
+        const settings = id === "player-infinite-lives"
+          ? { ...previous, infinite: event.target.checked }
+          : { ...previous, count: Number($("#player-starting-lives").value) };
+        const next = validateFloorDocument({ ...root.document, [field]: settings });
+        commitToolPreview([{ sectionId: root.sectionId, document: next }],
+          allSections().map(({ sectionId, document }) => ({ sectionId, document })));
+        setStatus("Starting lives updated for the selected player. Save the level to keep this choice.");
+      } catch (error) {
+        setStatus(`Starting lives were not changed: ${error.message}`, true);
+        refreshAfterOperation();
+      }
+    });
+  }
+  $("#player-sprite-inherit").addEventListener("change", event => {
+    if (event.target.disabled || state.artworkPlayerIndex !== 1) return;
+    try {
+      commitDocument({ ...state.document, player2Sprites: event.target.checked ? null
+        : { ...(state.document.playerSprites ?? { idle: null, walk: null }) } });
+      setStatus("Player 2 artwork updated. Save the level to keep these settings.");
+    } catch (error) {
+      updatePlayerSettings();
+      setStatus(`Player artwork was not changed: ${error.message}`, true);
+    }
+  });
+  $("#generic-bump-on-jump").addEventListener("input", event => {
+    $("#generic-bump-on-jump-value").textContent = `${event.target.value}%`;
+  });
+  for (const id of ["generic-movement-mode", "generic-jumps", "generic-jump-count", "generic-bump-on-jump"]) {
+    $(`#${id}`).addEventListener("change", event => {
+      if (event.target.disabled || state.model !== generic.MODEL) return;
+      try {
+        commitDocument({ ...state.document, movementMode: $("#generic-movement-mode").value,
+          jumpsPerAirtime: $("#generic-jumps").value === "unlimited" ? "unlimited"
+            : $("#generic-jumps").value === "one" ? 1 : Number($("#generic-jump-count").value),
+          ...(id === "generic-bump-on-jump" ? { bumpOnJump: Number($("#generic-bump-on-jump").value) } : {}) });
+        setStatus("Movement settings updated. Save the level to keep them.");
+      } catch (error) {
+        updatePlayerSettings();
+        setStatus(`Movement settings were not changed: ${error.message}`, true);
+      }
+    });
+  }
+  for (const control of ["idle", "walk", "flap", "air-idle"]) $(`#player-sprite-${control}`).addEventListener("change", () => {
+    if (state.model !== generic.MODEL || !state.document || isPlaying() || state.saving ||
+        state.switching || activeSection()?.mapId !== state.identity.mapId) return;
+    const playerSprites = {
+      idle: $("#player-sprite-idle").value || null,
+      walk: $("#player-sprite-walk").value || null
+    };
+    const previous = (state.artworkPlayerIndex === 1 ? state.document.player2Sprites : state.document.playerSprites) ?? {};
+    for (const [slot, id] of [["flap", "flap"], ["airIdle", "air-idle"]]) {
+      const value = $(`#player-sprite-${id}`).value || null;
+      if (value || control === id || Object.hasOwn(previous, slot)) playerSprites[slot] = value;
+    }
+    try {
+      commitDocument({ ...state.document,
+        [state.artworkPlayerIndex === 1 ? "player2Sprites" : "playerSprites"]: playerSprites });
+      setStatus("Player artwork updated. Save the level to keep these settings.");
+    } catch (error) {
+      updatePlayerSettings();
+      setStatus(`Player artwork was not changed: ${error.message}`, true);
+    }
+  });
   $("#player-settings-close").addEventListener("click", () => $("#player-settings-dialog").close());
   $("#player-settings-dialog").addEventListener("close", closePlayerSettings);
   window.addEventListener("studio:player-controller-status", event =>
@@ -3655,10 +4292,14 @@ function configureEvents() {
   $("#selection-collision").addEventListener("change", event => {
     const objects = selectedObjects();
     if (!objects.length || !objects.every(object => ASSET_CATALOG[object.assetId].collision === "optional")) return;
-    const replacements = new Map(objects.map(object => [object.id, {
-      ...object,
-      collision: event.target.checked ? { ...ASSET_CATALOG[object.assetId].collisionBox } : null
-    }]));
+    const replacements = new Map(objects.map(object => {
+      const updated = { ...object,
+        collision: event.target.checked ? object.collision ?? placementDefaultCollider(object) : null };
+      if (!event.target.checked && isEditablePng(ASSET_CATALOG[object.assetId])) {
+        delete updated.attachedColliders;
+      }
+      return [object.id, updated];
+    }));
     try {
       commitDocument({
         ...state.document,
@@ -3711,14 +4352,163 @@ function configureEvents() {
       moveSelectedTo({ ...object.transform, [axis]: value });
     });
   }
+  $("#edit-colliders").addEventListener("click", () => {
+    const object = selectedObject(), asset = object && ASSET_CATALOG[object.assetId];
+    if (!isEditablePng(asset) || isPlaying()) return;
+    if (state.colliderEditMode) {
+      state.colliderEditMode = false;
+      state.selectedColliderId = null;
+      setStatus("Collider editing closed. Artwork and attached boxes remain in the draft.");
+    } else {
+      setTool("select");
+      state.colliderEditMode = true;
+      state.selectedColliderId = placementColliders(object)[0]?.id ?? null;
+      setStatus("Collider editing active. Drag an edge, corner or box interior.");
+    }
+    refreshChrome({ structure: false });
+    render();
+  });
+  for (const id of ["scrolling-background", "panorama-source", "heat-background", "heat-receiver", "heat-background-source", "heat-contact-dps",
+    "heat-attach", "heat-source", "heat-peak-dps", "heat-width", "heat-height", "object-health", "object-max-hp"]) {
+    $(`#${id}`).addEventListener("change", () => changeHeatSetting(id));
+  }
+  $("#add-box-collider").addEventListener("click", addAttachedCollider);
+  $("#remove-box-collider").addEventListener("click", removeSelectedCollider);
+  $("#object-collider-list").addEventListener("click", event => {
+    const button = event.target.closest("button[data-collider-id]");
+    if (!button || !state.colliderEditMode || !selectedObject()) return;
+    state.selectedColliderId = button.dataset.colliderId;
+    refreshChrome({ structure: false });
+    render();
+  });
   $("#object-collision").addEventListener("change", event => {
     const object = selectedObject();
     const asset = object && ASSET_CATALOG[object.assetId];
     if (!asset || asset.collision !== "optional") return;
-    commitDocument(replaceObject(state.document, object.id,
-      { collision: event.target.checked ? { ...asset.collisionBox } : null }));
+    const updated = { ...object,
+      collision: event.target.checked ? object.collision ?? placementDefaultCollider(object) : null };
+    if (!event.target.checked && isEditablePng(asset)) {
+      delete updated.attachedColliders;
+    }
+    commitDocument(replaceObject(state.document, object.id, updated));
     setStatus(`${object.id} collision ${event.target.checked ? "enabled" : "disabled"}.`);
   });
+  for (const key of ["width", "height"]) $(`#object-${key}`).addEventListener("change", () => {
+    const object = selectedObject(), asset = object && ASSET_CATALOG[object.assetId];
+    if (!isEditablePng(asset) || isPlaying()) return;
+    try {
+      commitDocument(replaceObject(state.document, object.id, resizePngPlacement(object, asset, {
+        width: Number($("#object-width").value), height: Number($("#object-height").value)
+      })));
+      setStatus("PNG and attached collider resized together. Save to persist; Undo with Ctrl+Z.");
+    } catch (error) {
+      setStatus(`PNG resize rejected: ${error.message}`, true);
+      refreshAfterOperation();
+    }
+  });
+  for (const key of ["x", "y", "width", "height"]) $(`#object-collider-${key}`).addEventListener("change", () => {
+    const object = selectedObject(), asset = object && ASSET_CATALOG[object.assetId];
+    const colliderId = state.colliderEditMode ? state.selectedColliderId : "primary";
+    if (!object || !colliderId || !placementColliderById(object, colliderId) || !isEditablePng(asset) || isPlaying()) return;
+    try {
+      const bounds = objectBounds(object);
+      const rect = Object.fromEntries(["x", "y", "width", "height"].map(field =>
+        [field, Number($(`#object-collider-${field}`).value)]));
+      validateImageCollider(rect, bounds);
+      const updated = replacePlacementCollider(object, colliderId, {
+        ...rect, x: bounds.x + rect.x, y: bounds.y + rect.y
+      });
+      commitDocument(replaceObject(state.document, object.id, updated));
+      setStatus("This placement's selected collider updated; asset default unchanged. Save to persist.");
+    } catch (error) {
+      setStatus(`Collider edit rejected: ${error.message}`, true);
+      refreshAfterOperation();
+    }
+  });
+}
+
+function placementDefaultCollider(object) {
+  const asset = ASSET_CATALOG[object.assetId];
+  if (!isEditablePng(asset)) return { ...asset.collisionBox };
+  const resized = resizePngPlacement({ ...object, size: undefined, collision: asset.collisionBox }, asset,
+    object.size ?? asset.size);
+  if (resized.collision) return resized.collision;
+  const bounds = objectBounds(object);
+  return { x: bounds.x - object.transform.x, y: bounds.y - object.transform.y,
+    width: bounds.width, height: bounds.height };
+}
+
+function placementColliderById(object, colliderId) {
+  return placementColliders(object).find(collider => collider.id === colliderId) ?? null;
+}
+
+function replacePlacementCollider(object, colliderId, rect) {
+  if (object.type === "collision") {
+    return { ...object, transform: { x: rect.x, y: rect.y },
+      collision: { x: 0, y: 0, width: rect.width, height: rect.height } };
+  }
+  const local = {
+    x: rect.x - object.transform.x, y: rect.y - object.transform.y,
+    width: rect.width, height: rect.height
+  };
+  if (colliderId === "primary") return { ...object, collision: local };
+  return { ...object, attachedColliders: object.attachedColliders.map(collider =>
+    collider.id === colliderId ? { ...collider, ...local } : collider) };
+}
+
+function nextAttachedColliderId(object) {
+  const ids = new Set((object.attachedColliders ?? []).map(collider => collider.id));
+  let number = 1;
+  while (ids.has(`box-${number}`)) number += 1;
+  return `box-${number}`;
+}
+
+function addAttachedCollider() {
+  const object = selectedObject(), asset = object && ASSET_CATALOG[object.assetId];
+  if (!isEditablePng(asset) || isPlaying() ||
+      (object.attachedColliders?.length ?? 0) >= MAX_ATTACHED_COLLIDERS) return;
+  const bounds = objectBounds(object);
+  const id = nextAttachedColliderId(object);
+  const attachedColliders = [...(object.attachedColliders ?? []), {
+    id, x: bounds.x - object.transform.x, y: bounds.y - object.transform.y,
+    width: bounds.width, height: bounds.height
+  }];
+  state.colliderEditMode = true;
+  state.selectedColliderId = id;
+  try {
+    commitDocument(replaceObject(state.document, object.id, { attachedColliders }));
+    setStatus(`Added Box ${attachedColliders.length} to ${object.id}. Drag its edges or corners; Save to persist.`);
+  } catch (error) {
+    state.colliderEditMode = false;
+    state.selectedColliderId = null;
+    setStatus(`Could not add a box collider: ${error.message}`, true);
+    refreshChrome({ structure: false });
+  }
+}
+
+function removeSelectedCollider() {
+  const object = selectedObject();
+  if (!object || !state.colliderEditMode || !state.selectedColliderId || isPlaying()) return;
+  const selected = placementColliderById(object, state.selectedColliderId);
+  if (!selected) return;
+  const updated = { ...object };
+  if (selected.id === "primary") updated.collision = null;
+  else {
+    const remaining = object.attachedColliders.filter(collider => collider.id !== selected.id);
+    if (remaining.length) updated.attachedColliders = remaining;
+    else delete updated.attachedColliders;
+  }
+  try {
+    commitDocument({ ...state.document, objects: state.document.objects.map(candidate =>
+      candidate.id === object.id ? updated : candidate) });
+    const remaining = placementColliders(updated);
+    state.selectedColliderId = remaining[0]?.id ?? null;
+    setStatus(`Removed ${selected.id === "primary" ? "the primary" : "an attached"} box from ${object.id}. Undo restores it.`);
+    refreshChrome({ structure: false });
+  } catch (error) {
+    setStatus(`Could not remove the selected box: ${error.message}`, true);
+    refreshChrome({ structure: false });
+  }
 }
 
 function describeMigrations(migrations) {
@@ -4066,8 +4856,18 @@ function showAssetImportMessage(message, success = false) {
   element.classList.toggle("success", success);
 }
 
+let pngImportPreview = null;
+function updateImportCollider(rect = pngImportPreview?.rect) {
+  if (!pngImportPreview) return;
+  pngImportPreview.rect = rect;
+  const solid = $("#asset-import-collision").value === "solid";
+  drawColliderPreview($("#asset-collider-preview"), pngImportPreview.image, solid ? rect : null);
+}
+
 async function previewAssetUpload(file) {
   state.pendingAssetUpload = null;
+  pngImportPreview = null;
+  $("#asset-import-collision-controls").hidden = true;
   $("#asset-import-preview").hidden = true;
   $("#asset-import-submit").disabled = true;
   $("#asset-preview-images").replaceChildren();
@@ -4089,7 +4889,8 @@ async function previewAssetUpload(file) {
     if (!$("#asset-import-dialog").open) return;
     state.pendingAssetUpload = { filename: file.name, data };
     $("#asset-import-name").value = defaultAssetName(file.name);
-    $("#asset-import-category").value = preview.archive && preview.states.length ? "character" : "prop";
+    $("#asset-import-category").value = (preview.animations && !preview.archive) || (preview.archive && preview.states.length)
+      ? "character" : "prop";
     $("#asset-import-author").value = "";
     $("#asset-import-source").value = preview.archive ? "PixelLab ZIP export" : "";
     const descriptions = preview.states.map(stateInfo =>
@@ -4097,19 +4898,27 @@ async function previewAssetUpload(file) {
       `${stateInfo.animations.length} animation frames`).join("; ");
     $("#asset-import-summary").textContent = preview.archive
       ? `${descriptions || `${preview.images.length} static images`}. ${preview.animations} animation frames; no animation will be generated.`
-      : `${preview.images[0].width}×${preview.images[0].height} PNG. Static visual only; no animation.`;
+      : `${preview.images[0].width}×${preview.images[0].height} ${preview.images[0].format.toUpperCase()}. ` +
+        (preview.animations ? `${preview.animations} frames; original timing and transparency retained.` : "Static visual only.");
     for (const image of preview.images) {
       const item = document.createElement("div");
       item.className = "asset-preview-item";
       const element = document.createElement("img");
       element.alt = `${image.stateName ? `${image.stateName} ` : ""}${image.direction ?? ""} preview`;
-      element.src = `data:image/png;base64,${image.data}`;
+      element.src = `data:image/${image.format === "gif" ? "gif" : "png"};base64,${image.data}`;
       const caption = document.createElement("span");
       caption.textContent = `${image.direction ? `${image.direction} · ` : ""}${image.width}×${image.height}`;
       item.append(element, caption);
       $("#asset-preview-images").append(item);
+      if (!preview.archive && image.format === "png") {
+        await element.decode();
+        pngImportPreview = { image: element, rect: { x: 0, y: 0, width: image.width, height: image.height } };
+      }
     }
     $("#asset-import-preview").hidden = false;
+    $("#asset-import-collision-controls").hidden = !pngImportPreview;
+    $("#asset-import-collision").value = "decorative";
+    updateImportCollider();
     $("#asset-import-submit").disabled = false;
     showAssetImportMessage("Preview verified. Add author/source credits before importing.");
   } catch (error) {
@@ -4118,6 +4927,10 @@ async function previewAssetUpload(file) {
 }
 
 function configureAssetImport() {
+  bindColliderPreview($("#asset-collider-preview"), () => ({
+    rect: $("#asset-import-collision").value === "solid" ? pngImportPreview?.rect : null
+  }), rect => updateImportCollider(rect));
+  $("#asset-import-collision").addEventListener("change", () => updateImportCollider());
   $("#import-assets").addEventListener("click", () => {
     if (!state.document || isPlaying() || state.saving || state.switching) return;
     $("#asset-import-form").reset();
@@ -4126,6 +4939,7 @@ function configureAssetImport() {
     $("#asset-preview-images").replaceChildren();
     showAssetImportMessage("");
     state.pendingAssetUpload = null;
+    pngImportPreview = null;
     $("#asset-import-dialog").showModal();
   });
   $("#asset-import-cancel").addEventListener("click", () => $("#asset-import-dialog").close());
@@ -4143,6 +4957,7 @@ function configureAssetImport() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           ...state.pendingAssetUpload,
+          collision: pngImportPreview && $("#asset-import-collision").value === "solid" ? pngImportPreview.rect : null,
           name: $("#asset-import-name").value,
           category: $("#asset-import-category").value,
           author: $("#asset-import-author").value,
@@ -4157,12 +4972,77 @@ function configureAssetImport() {
       configurePalette();
       refreshChrome();
       $("#asset-import-dialog").close();
-      setStatus(`Imported ${result.assets.length} static image${result.assets.length === 1 ? "" : "s"} into this project. Visual only; no collision or behavior.`);
+      setStatus(`Imported ${result.assets.length} image${result.assets.length === 1 ? "" : "s"} into this project. ` +
+        (result.animations ? "GIF animation is preserved; Generic Grid can assign character artwork to Walk or Jump / Flap."
+          : "New PNG placements inherit the saved Decorative/Solid default. Adjust individual copies in the Inspector."));
     } catch (error) {
       showAssetImportMessage(`Import failed: ${error.message}`);
     } finally {
       $("#asset-import-file").disabled = false;
       submit.disabled = !state.pendingAssetUpload;
+    }
+  });
+}
+
+function configureAssetDeletion() {
+  const dialog = $("#asset-delete-dialog");
+  const button = $("#delete-asset");
+  const cancel = $("#asset-delete-cancel");
+  const confirm = $("#asset-delete-confirm");
+  const errorMessage = $("#asset-delete-error");
+  let target;
+
+  button.addEventListener("click", () => {
+    const assetId = state.placeAssetId;
+    const asset = ASSET_CATALOG[assetId];
+    if (button.disabled || !asset?.importedInfo) return;
+    // Match document references, including optional player artwork slots.
+    const referencesAsset = value => JSON.stringify(value).includes(JSON.stringify(assetId));
+    if (allSections().some(section => referencesAsset(section.document))) {
+      setStatus(`Remove ${asset.label} from the level and Player Settings, then save before deleting it.`, true);
+      return;
+    }
+    target = { assetId, label: asset.label, projectId: state.identity.projectId, referencesAsset };
+    const hasHistory = [...state.undo, ...state.redo].some(referencesAsset);
+    $("#asset-delete-message").textContent = `Remove ${asset.label} from this project's palette?` +
+      (hasHistory ? " Undo and Redo entries that reference it will be removed." : "");
+    errorMessage.hidden = true;
+    dialog.showModal();
+  });
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", event => {
+    if (confirm.disabled) event.preventDefault();
+  });
+  dialog.addEventListener("close", () => (button.disabled ? $("#import-assets") : button).focus());
+  $("#asset-delete-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!target || confirm.disabled) return;
+    const { assetId, label, projectId, referencesAsset } = target;
+    confirm.disabled = cancel.disabled = true;
+    errorMessage.hidden = true;
+    try {
+      const result = await studioFetch(`${projectAssetsUrl(projectId)}/${assetId}`, { method: "DELETE" });
+      if (!result.ok) throw new Error((await result.json()).error ?? `Delete failed (${result.status}).`);
+      const catalog = { ...state.assetCatalog };
+      const images = { ...state.artwork.imported };
+      delete catalog[assetId];
+      delete images[assetId];
+      activateAssetCatalog(state.model, {
+        catalog, images, records: state.importedAssets.filter(record => record.assetId !== assetId)
+      });
+      state.undo = state.undo.filter(entry => !referencesAsset(entry));
+      state.redo = state.redo.filter(entry => !referencesAsset(entry));
+      state.placeAssetId = null;
+      setTool("select");
+      configurePalette();
+      refreshChrome();
+      setStatus(`Deleted ${label} from the asset palette.`);
+      dialog.close();
+    } catch (error) {
+      errorMessage.textContent = error.message;
+      errorMessage.hidden = false;
+    } finally {
+      confirm.disabled = cancel.disabled = false;
     }
   });
 }
@@ -4236,7 +5116,7 @@ function activateAssetCatalog(modelId, assets) {
     model.clampTransform(assetId, point, bounds, assetCatalog);
   collisionRect = model.collisionRect;
   createDesignObject = generic.MODEL === modelId
-    ? (id, assetId, transform, order) => model.createDesignObject(id, assetId, transform, order, assetCatalog)
+    ? (id, assetId, transform, order, options) => model.createDesignObject(id, assetId, transform, order, assetCatalog, options)
     : (id, assetId, transform, order, options) => model.createDesignObject(id, assetId, transform, order, options, assetCatalog);
   createFloorMap = document => model.createFloorMap(document, assetCatalog);
   floorDocumentGrid = document => model.floorDocumentGrid(document, assetCatalog);
@@ -4564,7 +5444,9 @@ function installDesign(identity, payload, design, assets, sectionData) {
   studio.dataset.playState = "idle";
   updateDesignChrome(payload);
   configurePalette();
-  centerCamera();
+  panorama.reset();
+  if (spanFor()) fitPanorama(startPanel());
+  else { state.zoom = Math.max(0.25, state.zoom); centerCamera(); }
   updateSectionPicker();
   refreshChrome();
   setStatus(payload.document

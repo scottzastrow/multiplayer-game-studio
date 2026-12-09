@@ -519,6 +519,29 @@ assert.deepEqual(readJson(importedZip["theme.json"]).assetProvenance[importedDes
   importedDescriptor.provenance, "imported attribution survives in the ZIP");
 assert.deepEqual(readJson(importedZip["theme.json"]).assetProvenance,
   Object.fromEntries([...importedResult.media].map(([id, source]) => [id, source.provenance])));
+{
+  const multiple = structuredClone(withImport);
+  const section = multiple.levels[0].sections[0];
+  const art = section.document.objects.find(object => object.id === "imported-art");
+  art.collision = { x: -16, y: -32, width: 32, height: 32 };
+  art.attachedColliders = [{ id: "box-1", ...art.collision }];
+  const result = createAstraeumCampaign(multiple, importedCatalog, [{
+    asset_id: record.assetId, sha256: record.sha256, author: record.author, source: record.source,
+    source_filename: record.sourceFilename
+  }]);
+  const map = validateGameCampaign(result.campaign).levels[0].map.sections[0].map;
+  assert.equal(countSectionExportObjects(section, multiple.levels[0].sections, null, importedCatalog), map.objects.length,
+    "capacity includes every additional PNG collider");
+  assert.equal(map.collisions.length, importedResult.campaign.levels[0].map.sections[0].map.collisions.length + 2,
+    "Tower exports stock and additional boxes, including overlapping geometry");
+  art.collision = null;
+  const extraOnly = createAstraeumCampaign(multiple, importedCatalog, [{
+    asset_id: record.assetId, sha256: record.sha256, author: record.author, source: record.source,
+    source_filename: record.sourceFilename
+  }]);
+  assert.equal(extraOnly.campaign.levels[0].map.sections[0].map.collisions.length, map.collisions.length - 1,
+    "an additional box survives export after removing the stock box");
+}
 assert.throws(() => packageAssetProvenance([{ mediaId: "bad", provenance: {
   author: "", source: "source", sourceFilename: "file.png" } }]), /cannot represent.*attribution/i);
 const otherHash = `${importedHash.slice(0, 24)}${"a".repeat(40)}`;

@@ -243,10 +243,56 @@ when a behavior changes, rather than copying old milestone prose into new help.
   follows the remaining section union.   If the original section is removed, the remaining section(s) use connected
   Play; Generic remains movement-only and Astraeum retains its combat and
   lighting. The original document remains the level's boundary owner in the archive.
-- Place items from the model-specific palette. **Import Assets** accepts PNG
-  images and PixelLab ZIP exports into that project's asset catalog. Imported
-  art preserves source bytes and credits and is visual-only: it does not gain
-  animation, collision, AI or behavior automatically.
+- Place items from the model-specific palette. **Import Assets** accepts PNG,
+  animated GIF images and static PixelLab ZIP exports into that project's asset catalog. Imported
+  art preserves source bytes and credits and does not gain AI or behavior
+  automatically. Individual PNG imports optionally save an image-relative
+  rectangular collider; Decorative remains the default. GIFs preserve animation.
+  `studio/imported-collision.js` owns PNG bounds, validation and resize math.
+  Nullable `project_assets.collision_json` stores the asset default without
+  modifying source metadata. Legacy rows remain Decorative. Each placement's
+  existing `collision` stores its independent pivot-relative rectangle;
+  optional `size` (PNG only) controls drawn bounds and scales the attached
+  rectangle on Inspector or proportional map-handle resize. A map drag is one
+  history operation, so Undo restores both artwork size and attached shape.
+  Both game validators/renderers and runtime
+  adapters honor these fields. PNG placements can also retain up to 16
+  independently identified `attachedColliders`; the existing `collision`
+  remains the stock box. Shared `placementColliders` resolves both kinds
+  into world rectangles without migrating or reimporting old placements.
+  Edit Colliders lists stock/additional boxes; the Inspector-selected box
+  owns overlapping hits. In normal Select, an exposed stock/additional box
+  enters the same `beginColliderEdit` path as a standalone box on the first
+  canvas click, from no selection or artwork selection. Clicking artwork
+  outside all its boxes returns to artwork selection; its visible yellow
+  resize handles remain usable. Hidden artwork handles never resize it.
+  Every active box shows eight handles and uses `colliderDragMode` /
+  `dragCollider`: single-edge, fixed-opposite-corner, or interior movement.
+  `studio/src/collider-preview.js` owns the shared red fill, border and eight
+  screen-sized handles for stock, additional, standalone and import-preview
+  boxes. Editor scene canvases suppress the model's standalone drawing;
+  `drawMap` renders standalone and imported boxes once with the same helper,
+  including unselected PNG placements. Draw the active
+  box last so overlapping inactive boxes cannot cover its handles. Hide
+  artwork handles/bounds in collider mode; never fall back to PNG resizing.
+  Moving/duplicating/deleting uses existing
+  object ownership/history, never separate orphaned collision objects.
+  Import preview moves by dragging inside the rectangle and resizes from any
+  edge or corner; there are no numeric preview fields. Inspector overrides
+  never update the catalog. PNGs gain optional collision
+  even when originally imported Decorative; built-in artwork collision rules
+  remain unchanged. Standalone Collision Boxes use their actual collision
+  rectangle for drawing and hit-testing, expose handles on selection, and
+  reuse the same drag/history path with section bounds instead of PNG bounds.
+  Their whole-pixel top-left transform and independent collision dimensions
+  persist in the existing object; no new size field or schema migration.
+  Generic single/connected Play consumes exact standalone rectangles through
+  its existing local circle mover rather than rounding to public map cells.
+  Tower retains its existing exact rectangle collision path. Supported package export
+  retains attached shapes: Generic generates an invisible object for a collider
+  offset from artwork center, while Astraeum reuses its separate shape adapter.
+  Existing package eligibility and collision-dimension restrictions still apply;
+  side-view/player-art export remains explicitly unsupported.
 - The **Layers** panel controls design-layer visibility and locks; model/type
   draw ordering is fixed. The
   checked **Snap** control snaps supported transforms to the 32-pixel grid;
@@ -269,13 +315,79 @@ when a behavior changes, rather than copying old milestone prose into new help.
   preview behavior; the lighting value belongs to the level root, even when
   another section is selected or the root is archived. Save persists it for
   Play and campaign export. Editor pan/zoom is independent.
+- Generic Grid's root section instead exposes **Idle** (any imported PNG,
+  regardless of category) and **Walk** (Character GIF) assignments. The dropdown
+  and document validation apply the same format/category rules; choosing Idle
+  leaves Walk and the imported asset's category unchanged. Both controls exist in HTML for unconditional
+  event registration, but their fieldset is hidden in Astraeum; ambient
+  brightness is Astraeum-only. Assignments persist through Save/reopen and
+  share a renderer in single-section/connected Play. Walk follows actual
+  displacement, faces left/right, and returns to Idle on stop. GIF sources
+  must remain decodable when a new DOM image is created (persistent data URI,
+  not a revoked blob URL). These are local-only features: Engine export
+  explicitly rejects assignments and placed GIFs.
+  Player 1 keeps the backwards-compatible `playerSprites` pair; optional
+  `player2Sprites` is independent, with absent/null meaning Use Player 1
+  artwork. No uniqueness rule prevents shared asset IDs. The Player dropdown
+  selects which pair is edited and which authored start is previewed (session
+  state, not saved gameplay). Both standalone/connected previews resolve that
+  player's start and artwork; only one actor is controlled. Asset deletion's
+  existing recursive reference checks cover both pairs, including archived
+  and recoverable saved documents. Engine export rejects either player's
+  nonempty pair rather than silently dropping it.
+  The same player selector edits independent **Starting lives** and **Infinite**
+  choices; artwork inheritance never affects lives. See
+  [player lives ownership and evidence](#generic-grid-player-lives-ownership-and-evidence).
+  Optional `flap` adds Character GIF Jump / Flap artwork to either pair;
+  legacy `{ idle, walk }` remains valid. Side-view is opt-in via root
+  `movementMode` (`top-down` default / `side-view`); `jumpsPerAirtime` defaults
+  to 1 and accepts 1-100 or `unlimited`. Generic `src/side-view.js` owns the
+  shared fixed-tick gravity/impulse/contact state for standalone and connected
+  Play, leaving top-down branches intact. Keyboard Only uses Space keydown
+  edges; Keyboard + Mouse uses right pointerdown on the Play canvas and
+  suppresses its context menu. Both skins receive the local control mode;
+  repeat/held input is suppressed. Only accepted boosts increment the lift
+  serial; the visual serial advances only when starting a new clip.
+  Downward contact resets budget, not upward/side contact.
+  Solid authored collision geometry and bottom bounds are landing surfaces.
+  `flap-animation.js` creates a one-cycle GIF Blob without changing source
+  bytes; timing clamps sub-20ms frame delays to the browser-standard 100ms
+  fallback. Both simulation paths retain the initial-cycle cooldown and
+  initial impulse max(5, gravity * (lockTicks + 2)). During actual visual
+  playback, valid physical presses bypass the animation-only lock and apply
+  the saved root `bumpOnJump` lift immediately; they still spend the airtime budget, coalesce
+  within a simulation tick, and obey the rise/fall caps. These lift inputs
+  neither extend/reset the existing cooldown nor increment `wingbeatCount`
+  or `wingbeatTick`; only total accepted physics `flapCount`/`flapTick` changes.
+  `bumpOnJump` is an optional integer 20-100, default 50, with linear lift
+  `5 + (percent - 20) * 5 / 80` (5 / 6.875 / 10 at 20 / 50 / 100%).
+  It is level-wide movement tuning, not a per-player artwork override.
+  Skins send held movement on key transitions and just before a flap, rather
+  than depending on the next render update, in both Play paths.
+  Skins mark in-cycle intent using the renderer's actual playback status.
+  The renderer finishes the current wall-clock cycle, including load delay,
+  without restarting or queuing visuals for those inputs. Steering stays
+  independent. Rendering follows the separate visual serial, frees URLs on Stop,
+  and transitions to optional `airIdle` (any imported PNG, regardless of
+  category) or Idle fallback while airborne, even during horizontal movement.
+  Air Idle also applies on the first airborne frame after walking off a ledge;
+  both poses use retained horizontal facing. An accepted wingbeat always
+  finishes, even if it lands; then grounded Idle/Walk resumes. Optional `airIdle` is saved per player, inherits
+  with Player 2's full artwork set, and is covered by recursive deletion
+  protection. Legacy pairs and top-down playback remain unchanged.
+  No public Engine skin/network contract is claimed; export rejects side-view
+  or either player's flap/Air Idle assignments.
+  Run `studio:side-view:test`, `studio:gif-assets:test` and the real Chrome
+  `studio:gif-assets:smoke` for physics, persistence/deletion and native
+  Space/platform/cadence checks using disposable data.
 - **Save** or Ctrl+S writes the complete current level draft, including section
   membership and documents, atomically to SQLite. **Play** previews the
   current selected level, including unsaved edits; **Stop** returns to the
   editor without saving simulated movement. Multi-section levels use kit
   0.3.0's public `createLocalGame({ world })` with every selected-level section,
-  signed origins and its authored player start. Generic connected Play is
-  movement, camera and collision only. Astraeum reuses its Tower combat, dodge,
+  signed origins and its authored player start. Generic connected Play includes
+  movement, camera, collision, opt-in heat and player lives, not Tower combat.
+  Astraeum reuses its Tower combat, dodge,
   lighting, controls and generated decor. Both models render authored artwork
   across seams; Astraeum samples neighboring Wang occupancy. Authored stairs
   exits unlock after all active-section slimes are defeated (immediately with
@@ -408,6 +520,92 @@ installation contracts do not prove the Tower module consumes those settings
 or is registered on a server. A successful local preview does not prove
 multiplayer, authoritative-server, or online-upload compatibility.
 
+### Scrolling panorama verification
+
+Generic Grid's **Use as scrolling background** reuses the existing placement
+Inspector/history/Save path. The current contract is in the
+[user guide](../README.md#scrolling-backgrounds) and
+[enhancement register](ENHANCEMENTS.md#local-generic-grid-scrolling-panorama).
+Its game-owned actor/periodic-collision adapter is necessary because the
+selected kit's entity store refuses positions beyond validated section
+geometry. Do not clamp actors back into the original square, reintroduce
+input-driven scenery offsets, enlarge an installed public map, or patch the
+kit to bypass that check. The normal public entity-store path stays intact
+when no scrolling placement is configured.
+
+The shared `panoramaBounds` and `authoringSpace` helpers project the logical
+editing surface from source aspect ratio and base height. They do not change
+the section grid. `studio:heat:test` covers panel 10, a signed origin, paint,
+fill across panel guides, both actual starts, late-panel blockers and the
+original map limit without a panorama. For a browser check use a disposable
+Generic Grid game, enable scrolling and area heat, place a solid PNG in
+panel 10, set a start beside it, save, reopen and compare the world X in Play.
+
+An optional silent WebM at `studio/panoramas/asset-<sha256>.webm` pairs with
+the exact bytes of its imported GIF. Vite discovers these files at startup.
+Use matching frames, aspect ratio, timing and duration. The player seeks to the
+midpoint of each heat frame and caches at most five visual frames. A missing
+or unavailable visual uses that same GIF frame. The supplied pair runs 64
+frames at 100 ms. Keep both files together when moving the Studio checkout.
+
+Run the existing focused `studio:heat:test`, `studio:side-view:test`,
+`studio:gif-assets:test` and `studio:apply:test` before changing a recovered
+scrolling draft. The native check backs up the source SQLite through a
+read-only connection, copies the named project's files, and writes only to
+its own `studio\data\gif-smoke-*` storage. It stops its own services/browser
+and removes that disposable directory. Never point its service storage at
+the source database or use `STUDIO_LIVE_ORIGIN` for this check.
+
+```powershell
+$env:STUDIO_GIF_SEED_DATABASE = 'studio\data\studio.sqlite'
+$env:STUDIO_GIF_IDLE_PROJECT = 'joust-e4dbb07d-e4bf-45e9-8f0c-866c91fc83e1'
+$env:STUDIO_SCROLLING_GIF = '<absolute path to authorized 1560x156 test GIF>'
+$env:STUDIO_GIF_EVIDENCE_FILE = '<absolute path outside the repository to evidence.json>'
+$env:STUDIO_PNG_EVIDENCE_DIR = '<absolute path outside the repository for screenshots>'
+npm run studio:scrolling-background:smoke
+```
+
+The check imports that GIF only into the copied project if no 1560 x 156
+asset is already present. It requires exactly 64 frames, 100 ms per frame
+and infinite looping, then reuses copied placement identities for an explicit
+test fixture. Native keyboard flight traverses the 20480-wide span at the
+unchanged 4 pixels/tick; a separate low-altitude pass requires nonzero lava
+damage crossing both seam directions. Independent GIF decoding checks canvas
+pixels and elapsed contact/area damage. Foreground artwork must be excluded
+from background pixel assertions. Reopen after fixture API writes before
+editor Save so revision conflicts are not bypassed.
+
+**Recovery evidence, 2026-12-08:** the four pre-edit focused checks passed;
+the original scrolling browser check failed when the saved lava's existing
+attached area field prevented enabling scrolling. The continuation removes
+that incompatibility and the old square-edge pinning. Final focused
+`studio:heat:test`, `studio:side-view:test`, `studio:gif-assets:test`,
+`studio:apply:test`, `studio:connected-play:test`, `studio:game-package:test`
+and `studio:build` passed.
+
+The final disposable native check passed in Chrome 158. No matching
+`lava-plain-10-panel-heat*.gif` existed in the authorized Downloads location,
+so verification used the explicitly authorized nearest-neighbor resize of
+the saved 1920 x 192 panorama. The session-only derivative retained all ten
+panels, all 64 frames, 100 ms delays and infinite looping at 1560 x 156.
+Save/reopen, Undo/Redo, full flight into panel 10, right wrap and reversal,
+height/vertical-velocity continuity and 4-pixel/tick seam travel passed.
+At rest, camera X stayed `298.3328894806923` while the GIF clock advanced
+from 1.2 to 2.2 seconds and native pixels changed. Measured damage
+`15.4799637537` matched independent area plus contact integration
+`7.0363471607 + 8.4436165928`. Separate low-flight seam passes measured
+nonzero area damage in both directions (`0.4185799502` and `0.3547229041`),
+matching independently decoded source frames. Canvas samples passed in
+panels 10 and 1; connected clipping/camera/movement also have focused
+render-command/runtime coverage, not a second native connected acceptance.
+
+Before/after fingerprints matched every original logical SQLite row and all
+Joust project-file bytes. Evidence JSON/screenshots are session artifacts;
+the harness removed only its disposable database/assets/profile and stopped
+only its owned processes. The existing branch and unrelated edits remain.
+This is automated local-browser evidence, not manual acceptance, server
+multiplayer, publication, a commit/push or T042 completion.
+
 ## 3. Extending through source
 
 Keep changes in the owner that executes them:
@@ -501,9 +699,16 @@ shutdown, not an arbitrary live `.sqlite` copy that ignores WAL.
 ### Source-game import and adaptation
 
 **Implemented importer:** `studio\asset-import.js`, `project-assets.js` and
-the Import Assets UI accept PNGs/static PixelLab ZIPs. They do not execute or
+the Import Assets UI accept PNGs, animated GIFs and static PixelLab ZIPs. They do not execute or
 understand an arbitrary game's source, infer its gameplay, or import a full
-campaign. Animated exports are rejected explicitly.
+campaign. Animated ZIP exports are rejected explicitly. GIF validation checks
+container/frame structure (not a full LZW decoder), original-byte preservation
+and import limits. Run `npm run studio:gif-assets:test` for parser/API,
+HTML-binding, assignment, persistence, runtime and export-guard checks;
+`npm run studio:gif-assets:smoke` uses isolated real Chrome, services and
+disposable storage for preview and keyboard-driven single/connected Play.
+Set `STUDIO_GIF_SEED_DATABASE=studio\data\studio.sqlite` to test a consistent
+read-only SQLite backup of saved Floor 1 without modifying the source database.
 
 **Current source-game process is assistant-guided:**
 
@@ -652,6 +857,99 @@ an Engine promotion, push, deployment or server multiplayer result from a
 local preview. Preserve unrelated edits/user data and dirty tabs before served
 source edits, reloads or restarts; make Save failures visible and actionable.
 Do not force a browser launch/restart loop or make an IDE debugger a prerequisite.
+
+### Generic Grid heat ownership and evidence
+
+The [Heat Field experiment contract](ENHANCEMENTS.md#local-generic-grid-heat-field-experiment)
+and [user click paths](../README.md#generic-grid-heat-fields) are authoritative
+for this opt-in local feature. Reuse public fixed-step elapsed time and the
+shared `studio/extensions/heat-field.js` pixel/time primitives; Generic
+`src/heat.js` owns health policy, contact adaptation and tint. The decoder
+prepares immutable PNG/composited GIF frame pixels before Play; simulation
+and rendering must use the same timeline. Never infer heat from wall-clock
+DOM GIF playback, inject fields into solid geometry, multiply damage by the
+number of touching boxes, or average a whole background instead of the
+feet-contact pixel. Missing sources/decoder support are explicit Play errors.
+
+Heat/health fields use normal document validation/history/Save. Internal
+background references must follow a duplicated level's new map identity;
+source assets retain original bytes/credits and deletion protection.
+Static health targets clamp HP at zero and remain visible, not new AI/physics
+actors. The subsequent explicit Starting lives request replaces the old
+controllable-at-zero player policy with the shared death/respawn lifecycle
+below; it does not authorize object removal or online authority changes.
+
+Focused checks: `npm run studio:heat:test`; native disposable editor/browser
+checks: `npm run studio:heat:smoke`. The enhancement register separates actual
+evidence from limitations and records kit/Git provenance. Both single and
+connected Play must stay aligned, with Astraeum unchanged. Engine ZIP export
+refuses heat/health until a versioned public Engine contract and server-side
+implementation are separately delivered/verified; this feature does not
+authorize publication, deployment or T042 closure.
+
+### Generic Grid player lives ownership and evidence
+
+The explicit Starting lives request supersedes the earlier player-zero-HP
+experiment, not Astraeum's gameplay. Reuse the existing selected-player
+control, root-section document/history and Save pipeline. `playerLives` and
+`player2Lives` independently store `{ count, infinite }`; missing means
+3 finite lives. Keep the finite number when Infinite is checked, including
+through Save/reopen. Lives do not inherit with Player 2 artwork. Like level
+lighting, settings edit the root even when it is archived or another
+section is selected; do not copy/fork settings onto that active section.
+
+Generic `src/lives.js` composes after heat in both local module paths.
+At 0 HP deduct one finite life exactly once. With lives left (or Infinite),
+restore maximum HP, zero vertical velocity and the airtime budget, clear
+queued flap/cooldown and cancel the old renderer wingbeat using a death
+serial. Zero finite lives freezes the player's run with visible Game over;
+new Play initializes a new count. Static target zero-HP behavior stays intact.
+Do not persist current HP, counters or `gameOver` in project data.
+
+The authorized `Downloads\joust-lava-flight.html` reference uses a centered
+periodic camera and nearest-point/center/endpoints ledge candidates. Reuse
+that strategy with authored solid imported PNG collider tops and actual
+physical-circle clearance, full-width support, world/custom-boundary checks,
+and zero actual area/contact damage over the next fixed tick. Do not copy
+its approximate heat formula or embedded media. Include all active sections
+and shortest periodic X distance, including negative origins. No safe ledge
+falls back to the selected player's authored start. The panorama owner
+draws neighboring copies of the entire scene, including props/tint/HP bars;
+the rider stays centered through the seam, not only between image edges.
+
+**Continuation evidence:** `studio:player-lives:test` passed the 1/3/Infinite
+matrix for both players, both movement modes and both module paths, exact
+deduction/terminal input, restart/fallback, hot/blocked ledges, public-boundary
+rejection, signed connected origins and actual cross-panorama death/respawn.
+Registered editor events (`studio:apply:test`) passed minimum/invalid inputs,
+Undo/Redo, Infinite retention, independent Player 2 and archived-root ownership.
+`studio:gif-assets:test` passed API Save/reopen of both lives settings.
+`studio:player-lives:smoke` passed in native Chrome 158 using disposable SQLite/
+assets: native number ArrowUp/ArrowDown, 1/3/Infinite for each player in
+single-section and two-section connected Play, per-case Save/reopen and
+Infinite uncheck retention, correct HUD/terminal state, restart and safe
+full-health grounded respawn. These are automated local checks, not manual
+acceptance or multiplayer evidence. JSON/logs stay in session artifacts.
+
+`studio:scrolling-background:smoke` also passed the full 1560 x 156,
+64-frame flight/reversal/stationary-lava check with centered seam rendering;
+independently decoded pixels and contact/area damage still matched. The
+original project data is not a test fixture to overwrite. Verify logical
+SQLite rows and every Joust file byte before/after, and stop only owned
+test services. Restart a running API to load the new validator only with
+explicit permission; the Studio launcher couples API and web shutdown.
+This continuation's before/after fingerprints matched every original logical
+SQLite row and all Joust project-file bytes, including after the explicitly
+authorized restart of both Studio services. The existing branch and unrelated
+local edits were retained; no commit/push or installed-kit changes were made.
+
+Compatibility remains kit 0.6.0 / Theme SDK 0.3.0 / game-package SDK 0.4.0,
+Engine `0a721fbe79d9fce52ef4261314b8b835d17c6d45`, uncommitted continuation on
+`feat/ostrich-animation-test` over Studio `140050200f75790cd459a999d07c2847476660e0`.
+Export refuses authored lives until an Engine handoff supplies public
+registered module/skin/settings, server-authoritative health/lives/respawn,
+matching periodic collision/heat and package/multiplayer parity evidence.
+No installed kit edits, publication/deployment or T042 completion is implied.
 
 ### Multiplayer game-rule discussion with Anh
 

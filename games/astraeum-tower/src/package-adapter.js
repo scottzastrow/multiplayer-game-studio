@@ -5,6 +5,8 @@ import {
 import { ASSET_CATALOG } from "./catalog.js";
 import {
   collisionRect,
+  collisionRects,
+  placementColliders,
   validateFloorDocument
 } from "./project.js";
 import { exportObjectKind, exportSectionBlockers } from "./export-capacity.js";
@@ -298,11 +300,11 @@ function sectionMap(level, section, assetCatalog, importedAssets, media) {
       ...(sourceAssetId ? { sourceAssetId } : {}),
       ...(mediaReference ? { ...mediaReference } : {}),
       ...(mediaReference?.mediaRegion ? { mediaRegion: mediaReference.mediaRegion } : {}),
-      ...(asset.size ? { displaySize: { ...asset.size } } : {}),
+      ...(asset.size ? { displaySize: { ...(object.size ?? asset.size) } } : {}),
       ...(asset.pivot && asset.size ? {
         displayOffset: {
-          x: asset.size.width / 2 - asset.pivot.x,
-          y: asset.size.height / 2 - asset.pivot.y
+          x: (object.size ?? asset.size).width * (0.5 - asset.pivot.x / asset.size.width),
+          y: (object.size ?? asset.size).height * (0.5 - asset.pivot.y / asset.size.height)
         }
       } : {}),
       order: Number.isSafeInteger(object.order) ? object.order : objectIndex,
@@ -319,10 +321,8 @@ function sectionMap(level, section, assetCatalog, importedAssets, media) {
       properties
     });
 
-    if (kind === "colliding-object") {
-      const rect = collisionRect(object);
-      if (!rect) fail(`Level ${level.mapId}, section ${section.sectionId}, object ${object.id} has invalid collision geometry.`);
-      addCollision(rect, object.id);
+    for (const rect of placementColliders(object)) {
+      addCollision(rect, rect.id === "primary" ? object.id : `${object.id}-${rect.id}`);
     }
   }
 
@@ -428,7 +428,7 @@ export function createAstraeumCampaign(snapshot, assetCatalog, importedAssetRows
     })));
     if (starts.length !== 1) fail(`Level ${campaignLevelLabel(level)} requires exactly one active Aries start.`);
     const blockers = converted.flatMap(({ document, definition }) =>
-      document.objects.map(collisionRect).filter(Boolean).map(rect => ({
+      collisionRects(document).map(rect => ({
         ...rect, x: rect.x + definition.origin.x, y: rect.y + definition.origin.y
       })));
     const slimes = converted.flatMap(({ document, definition }) =>

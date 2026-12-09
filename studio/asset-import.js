@@ -121,6 +121,56 @@ export function pngDimensions(bytes) {
   return { width, height };
 }
 
+export function gifDimensions(bytes) {
+  if (!Buffer.isBuffer(bytes) || bytes.length < 20 || bytes.length > MAX_IMAGE_BYTES ||
+      !["GIF87a", "GIF89a"].includes(bytes.toString("ascii", 0, 6))) {
+    throw new TypeError("Animation must be a valid GIF no larger than 4 MB.");
+  }
+  const width = bytes.readUInt16LE(6), height = bytes.readUInt16LE(8);
+  if (!width || !height || width > MAX_IMAGE_WIDTH || height > MAX_IMAGE_HEIGHT ||
+      width * height > 4_194_304) throw new TypeError("GIF dimensions are unsupported.");
+  let offset = 13 + (bytes[10] & 0x80 ? 3 * (1 << ((bytes[10] & 7) + 1)) : 0);
+  let frames = 0;
+  const blocks = () => {
+    while (offset < bytes.length) {
+      const length = bytes[offset++];
+      if (!length) return;
+      if (offset + length > bytes.length) throw new TypeError("GIF data is incomplete.");
+      offset += length;
+    }
+    throw new TypeError("GIF data is incomplete.");
+  };
+  while (offset < bytes.length) {
+    const marker = bytes[offset++];
+    if (marker === 0x3b) {
+      if (offset !== bytes.length || frames < 2) throw new TypeError("GIF must contain at least two complete frames and no trailing data.");
+      return { width, height, frames };
+    }
+    if (marker === 0x21) {
+      if (offset >= bytes.length) break;
+      const extension = bytes[offset++];
+      if (extension === 0xf9) {
+        if (offset + 6 > bytes.length || bytes[offset] !== 4 || bytes[offset + 5] !== 0) break;
+        offset += 6;
+      } else blocks();
+    } else if (marker === 0x2c) {
+      if (offset + 9 > bytes.length) break;
+      const left = bytes.readUInt16LE(offset), top = bytes.readUInt16LE(offset + 2);
+      const frameWidth = bytes.readUInt16LE(offset + 4), frameHeight = bytes.readUInt16LE(offset + 6);
+      const flags = bytes[offset + 8];
+      offset += 9;
+      if (!frameWidth || !frameHeight || left + frameWidth > width || top + frameHeight > height) {
+        throw new TypeError("GIF frame exceeds its canvas.");
+      }
+      offset += flags & 0x80 ? 3 * (1 << ((flags & 7) + 1)) : 0;
+      if (offset >= bytes.length || bytes[offset++] < 2) break;
+      blocks();
+      frames += 1;
+    } else break;
+  }
+  throw new TypeError("GIF data is incomplete or invalid.");
+}
+
 function archivePath(name) {
   if (!name || name.includes("\0") || name.includes("\\") || name.startsWith("/") ||
       /^[a-zA-Z]:/.test(name) || name.normalize("NFC") !== name) {
@@ -279,17 +329,19 @@ function metadataImages(metadata, files) {
 
 export function parseAssetUpload(filename, bytes) {
   if (typeof filename !== "string" || !filename.trim() || filename.length > 255) {
-    throw new TypeError("Choose a PNG image or PixelLab ZIP file.");
+    throw new TypeError("Choose a PNG image, animated GIF, or PixelLab ZIP file.");
   }
   const archive = filename.toLowerCase().endsWith(".zip");
   if (!archive) {
-    if (!filename.toLowerCase().endsWith(".png")) throw new TypeError("Only individual PNG images and PixelLab ZIP files are supported.");
-    const dimensions = pngDimensions(bytes);
+    const gif = filename.toLowerCase().endsWith(".gif");
+    if (!gif && !filename.toLowerCase().endsWith(".png")) throw new TypeError("Only PNG images, animated GIFs and PixelLab ZIP files are supported.");
+    const dimensions = gif ? gifDimensions(bytes) : pngDimensions(bytes);
     const metadata = { formatVersion: 1, image: filename, dimensions, animations: [] };
     return {
-      filename, archive: false, images: [{ path: filename, stateName: "", direction: null, bytes, ...dimensions }],
+      filename, archive: false, images: [{ path: filename, stateName: "", direction: null, bytes,
+        width: dimensions.width, height: dimensions.height, format: gif ? "gif" : "png" }],
       metadata, metadataBytes: Buffer.from(JSON.stringify(metadata, null, 2) + "\n"),
-      archiveHash: sha256(bytes), animations: 0
+      archiveHash: sha256(bytes), animations: gif ? dimensions.frames : 0
     };
   }
   if (!Buffer.isBuffer(bytes) || bytes.length > MAX_ARCHIVE_BYTES) throw new TypeError("ZIP archive exceeds the 16 MB limit.");

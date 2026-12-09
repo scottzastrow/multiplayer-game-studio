@@ -11,6 +11,9 @@ import {
   validatePlayableBoundary
 } from "../../../studio/playable-boundaries.js";
 import { isProjectMapId } from "../../../studio/project-identity.js";
+import { importedBounds, isEditablePng, placementColliders, validateAttachedColliders,
+  validateStandaloneCollider, validatePlacementCollider, validatePlacementSize } from "../../../studio/imported-collision.js";
+export { placementColliders } from "../../../studio/imported-collision.js";
 
 export const MAP_CELL_SIZE = 32;
 export const DESIGN_FORMAT_VERSION = 2;
@@ -29,7 +32,7 @@ export const FLOOR1_BOUNDS = Object.freeze({
 const DESIGN_ID = "astraeum-tower-floor-1";
 const DESIGN_NAME = "Damp Corridors";
 const IDENTIFIER = /^[a-z0-9][a-z0-9._:-]{0,127}$/;
-const OBJECT_KEYS = new Set(["id", "type", "assetId", "layer", "order", "transform", "collision", "migration", "exit", "interaction"]);
+const OBJECT_KEYS = new Set(["id", "type", "assetId", "layer", "order", "transform", "collision", "migration", "exit", "interaction", "size", "attachedColliders"]);
 const LAYER_ORDER = Object.freeze(Object.fromEntries(DESIGN_LAYERS.map(layer => [layer.id, layer.order])));
 
 export { ASSET_CATALOG, DESIGN_LAYERS, OBJECT_TYPES };
@@ -59,12 +62,7 @@ export function assetFor(object, assetCatalog = ASSET_CATALOG) {
 
 export function objectBounds(object, assetCatalog = ASSET_CATALOG) {
   const asset = assetFor(object, assetCatalog);
-  return {
-    x: object.transform.x - asset.pivot.x,
-    y: object.transform.y - asset.pivot.y,
-    width: asset.size.width,
-    height: asset.size.height
-  };
+  return importedBounds(object, asset);
 }
 
 export function collisionRect(object) {
@@ -125,7 +123,7 @@ export function transformAtPoint(assetId, point, assetCatalog = ASSET_CATALOG) {
 export function createDesignObject(id, assetId, transform, order, { collision } = {}, assetCatalog = ASSET_CATALOG) {
   const asset = assetCatalog[assetId];
   if (!asset) fail(`Unknown asset ${assetId}.`);
-  const withCollision = collision ?? asset.collision === "required";
+  const withCollision = collision ?? (asset.imported ? Boolean(asset.defaultCollision) : asset.collision === "required");
   const object = {
     id,
     type: asset.type,
@@ -421,7 +419,14 @@ function validateObject(input, index, mapBounds, assetCatalog = ASSET_CATALOG) {
   exactKeys(transform, ["x", "y"], `Object ${id} transform`);
   if (!Number.isInteger(transform.x) || !Number.isInteger(transform.y)) fail(`Object ${id} transform must use whole pixels.`);
   const object = { id, type, assetId, layer, order, transform: { x: transform.x, y: transform.y }, collision: null };
-  const bounds = objectBounds(object, assetCatalog);
+  validatePlacementSize(input.size, asset);
+  if (input.size !== undefined) object.size = { ...input.size };
+  if (type === "collision") validateStandaloneCollider(input, mapBounds);
+  validateAttachedColliders(input, asset);
+  if (input.attachedColliders !== undefined) {
+    object.attachedColliders = input.attachedColliders.map(collider => ({ ...collider }));
+  }
+  const bounds = objectBounds({ ...object, collision }, assetCatalog);
   if (bounds.x < 0 || bounds.y < 0 || bounds.x + bounds.width > mapBounds.width ||
       bounds.y + bounds.height > mapBounds.height) {
     fail(`Object ${id} is outside the map bounds.`);
@@ -432,7 +437,8 @@ function validateObject(input, index, mapBounds, assetCatalog = ASSET_CATALOG) {
   }
   if (collision !== null) {
     exactKeys(collision, ["x", "y", "width", "height"], `Object ${id} collision`);
-    if (asset.collision === "none" || !sameRect(collision, asset.collisionBox)) {
+    if (isEditablePng(asset)) validatePlacementCollider({ ...object, collision }, asset);
+    else if (type !== "collision" && (asset.collision === "none" || !sameRect(collision, asset.collisionBox))) {
       fail(`Object ${id} has collision that its asset does not define.`);
     }
     object.collision = { ...collision };
@@ -623,7 +629,8 @@ export function floorDocumentGrid(document, assetCatalog = ASSET_CATALOG) {
 }
 
 export function collisionRects(document) {
-  return document.objects.map(collisionRect).filter(Boolean);
+  return document.objects.flatMap(object => placementColliders(object)
+    .map(({ x, y, width, height }) => ({ x, y, width, height })));
 }
 
 function hashPhase(id) {
@@ -678,11 +685,12 @@ export function playStartProblems(document, assetCatalog = ASSET_CATALOG) {
   }
   const centre = { x: start.transform.x, y: start.transform.y + 4 };
   for (const object of design.objects) {
-    const rect = collisionRect(object);
-    if (!rect || object.type === "spawn") continue;
-    const nearestX = Math.max(rect.x, Math.min(centre.x, rect.x + rect.width));
-    const nearestY = Math.max(rect.y, Math.min(centre.y, rect.y + rect.height));
-    if (Math.hypot(centre.x - nearestX, centre.y - nearestY) < 4) {
+    if (object.type === "spawn") continue;
+    if (placementColliders(object).some(rect => {
+      const nearestX = Math.max(rect.x, Math.min(centre.x, rect.x + rect.width));
+      const nearestY = Math.max(rect.y, Math.min(centre.y, rect.y + rect.height));
+      return Math.hypot(centre.x - nearestX, centre.y - nearestY) < 4;
+    })) {
       problems.push(`Aries start overlaps the collision of ${object.id}. Move one of them apart.`);
     }
   }
@@ -702,6 +710,7 @@ export function createFloorSection(document, assetCatalog = ASSET_CATALOG) {
   const reserve = FLOOR1_GRID.flatMap((row, y) => [...row].map((cell, x) =>
     cell === "." ? { x, y } : null)).find(Boolean);
   const colliders = design.objects.filter(object => object.collision &&
+    !isEditablePng(assetCatalog[object.assetId]) &&
     object.collision.width % MAP_CELL_SIZE === 0 && object.collision.height % MAP_CELL_SIZE === 0);
   const objects = colliders.map(object => {
     const rect = collisionRect(object);
