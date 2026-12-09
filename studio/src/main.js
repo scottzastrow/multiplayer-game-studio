@@ -1,4 +1,4 @@
-import { TILE_SLOTS, planTilePaint, resizeTilePaint, tileParts } from "../extensions/tile-paint.js";
+import { TILE_SLOTS, dragTileEnd, planTilePaint, resizeTilePaint, tileParts } from "../extensions/tile-paint.js";
 import { renderLayers } from "./layers.js";
 import { studioFetch } from "./studio-fetch.js";
 import { createLocalGame, mountLocalPreview } from "@multiplayer-game/local-preview";
@@ -2579,7 +2579,7 @@ function pointerDown(event) {
         Math.abs(point.y - candidate.y) <= 12 / state.zoom);
       if (handle) {
         state.pointerMode = "png-resize";
-        state.pointerStart = { mode: "png-resize", object, asset, handle: handle.direction,
+        state.pointerStart = { mode: "png-resize", object, asset, point, handle: handle.direction,
           bounds, before: state.document, mapBounds: mapBounds(), error: null };
         canvas.setPointerCapture(event.pointerId);
         render();
@@ -2830,11 +2830,8 @@ function updatePngResize(worldPoint) {
     const point = { x: worldPoint.x - origin.x, y: worldPoint.y - origin.y };
     let resized;
     if (start.object.tilePaint) {
-      const left = start.handle.x < 0;
-      const anchor = start.bounds.x + (left ? start.bounds.width : 0);
-      const step = state.snap ? CELL : 1;
-      const width = Math.round((point.x - anchor) * start.handle.x / step) * step;
-      resized = resizeTilePaint(start.object, ASSET_CATALOG, start.bounds, width, left);
+      resized = dragTileEnd(start.object, ASSET_CATALOG, start.bounds, start.handle.x,
+        point.x - start.point.x, start.mapBounds.width, state.snap);
     } else {
       resized = resizePngPlacementFromHandle(start.object, start.asset, start.handle, point, start.bounds, start.mapBounds);
     }

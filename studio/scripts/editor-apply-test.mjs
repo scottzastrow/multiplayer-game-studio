@@ -423,6 +423,20 @@ for (const model of [generic, towerProject]) {
   const short = tilePaint.resizeTilePaint(platform, catalog, bounds, 192, true);
   assert.deepEqual(model.objectBounds(short, catalog), { x: 288, y: 320, width: 192, height: 64 });
   assert.deepEqual(model.collisionRect(short), model.objectBounds(short, catalog));
+  const trimmed = { ...platform, collision: { ...platform.collision,
+    x: platform.collision.x + 16, y: platform.collision.y + 16, width: 288, height: 32 } };
+  const dragEnd = (item, side, dx, snap = true) =>
+    tilePaint.dragTileEnd(item, catalog, model.objectBounds(item, catalog), side, dx, 2048, snap);
+  assert.equal(dragEnd(trimmed, 1, 3), trimmed, "a tap near the handle cannot nudge the ledge");
+  const grown = dragEnd(trimmed, -1, -64);
+  assert.deepEqual(model.collisionRect(grown), { x: 112, y: 336, width: 352, height: 32 });
+  assert.deepEqual(model.collisionRect(dragEnd(grown, -1, 64)), model.collisionRect(trimmed));
+  assert.equal(model.objectBounds(dragEnd(trimmed, -1, -600), catalog).x, 0);
+  assert.equal(model.objectBounds(dragEnd(trimmed, 1, 5000), catalog).width, 1888);
+  assert.equal(model.objectBounds(dragEnd(trimmed, -1, 500), catalog).width, 64);
+  assert.equal(model.objectBounds(dragEnd(trimmed, -1, 500, false), catalog).width, 44);
+  const narrow = { ...trimmed, collision: { ...trimmed.collision, width: 12 } };
+  assert.equal(model.collisionRect(dragEnd(narrow, 1, -400, false)).width, 1);
   assert.throws(() => tilePaint.resizeTilePaint(platform, catalog, bounds, 42), /width/);
   assert.throws(() => model.validateFloorDocument({ ...state.document, objects: [
     { ...platform, tilePaint: { ...platform.tilePaint, end: "gone" } }

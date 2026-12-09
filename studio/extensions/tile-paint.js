@@ -1,3 +1,5 @@
+import { platformSpan } from "./platform-span.js";
+
 // A strip is one ordinary PNG placement with a three-piece drawing recipe.
 // Share the exact same source rectangles between the preview, Play and ZIP.
 export const TILE_SLOTS = ["beginning", "middle", "end"];
@@ -32,14 +34,13 @@ export function planTilePaint(recipe, catalog, start, endX, bounds, snap) {
   const align = n => Math.round(n / step) * step;
   const height = snap ? Math.max(32, natural) : natural;
   const anchor = align(start.x), y = align(start.y);
-  const leftward = endX < start.x;
-  const available = Math.min(2048, leftward ? anchor : bounds.width - anchor);
-  const width = Math.min(Math.floor(available / step) * step,
-    Math.max(Math.ceil(minimum / step) * step, Math.abs(align(endX) - anchor)));
-  if (width < minimum || anchor < 0 || anchor > bounds.width || y < 0 || y + height > bounds.height) {
+  const span = platformSpan(anchor, align(endX), {
+    direction: endX < start.x ? -1 : 1, limit: bounds.width, minimum, step, maxWidth: 2048
+  });
+  if (!span || y < 0 || y + height > bounds.height) {
     throw new RangeError("The platform needs room for both ends and the middle inside this section.");
   }
-  const x = leftward ? anchor - width : anchor;
+  const { x, width } = span;
   const asset = catalog[recipe.middle];
   const pivot = { x: Math.round(asset.pivot.x * width / asset.size.width),
     y: Math.round(asset.pivot.y * height / asset.size.height) };
@@ -65,6 +66,27 @@ export function drawTilePaint(context, images, recipe, bounds) {
     const height = sizes[i].height;
     context.drawImage(pieces[i], 0, 0, width, height, bounds.x + x, bounds.y, width, height);
   });
+}
+
+// Measure the gesture from pointer-down, not the center of the resize handle.
+// An inset box must keep at least one pixel of width when shrinking.
+export function dragTileEnd(object, catalog, bounds, direction, delta, limit, snap) {
+  const step = snap ? 32 : 1;
+  const distance = Math.round(delta / step) * step;
+  if (!distance) return object;
+  const anchor = bounds.x + (direction < 0 ? bounds.width : 0);
+  const boxes = [object.collision, ...(object.attachedColliders ?? [])].filter(Boolean);
+  const minimum = Math.max(tileParts(object.tilePaint, catalog).minimum,
+    ...boxes.map(box => bounds.width - box.width + 1));
+  const span = platformSpan(anchor, anchor + direction * bounds.width + distance, {
+    direction, limit, minimum, maxWidth: 2048
+  });
+  if (!span) return object;
+  // At a map edge or minimum width, keep whole steps so a grid-sized
+  // collider stays exportable even if the placement itself is off grid.
+  const steps = Math.trunc((span.width - bounds.width) / step);
+  if (!steps) return object;
+  return resizeTilePaint(object, catalog, bounds, bounds.width + steps * step, direction < 0);
 }
 
 // Keep authored insets at both ends, even when the width changes repeatedly.

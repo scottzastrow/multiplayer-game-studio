@@ -420,7 +420,9 @@ space to fit a single row. With Snap off, a new box matches the full artwork.
 Press **Esc** to return to Select. Drag either gold end handle to lengthen or
 shorten the platform. Click the red box to move it or drag its sides or corners.
 **Done Editing Colliders** brings back the gold handles. Length changes keep
-the box's left and right margins. To paint another platform with the same
+the box's left and right margins. With Snap on, dragging an end changes
+the width in whole 32 px steps, even at the shortest length and map edges.
+To paint another platform with the same
 pieces, select one and return to Tile Paint. Each stroke or edit takes one Undo.
 
 **Save Level** keeps the recipe editable. **Export Game** packages a PNG for

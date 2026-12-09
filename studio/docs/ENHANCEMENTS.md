@@ -784,3 +784,17 @@ Source baseline 0904b72 on 9097c72. Run `npm run studio:apply:test`,
 The browser check uses generated artwork and disposable storage. Set
 STUDIO_TILE_TEST_ZIP to a new path to preserve the fixture ZIP for a separate
 Engine import test. Browser success alone does not verify hosted deployment.
+
+### Shared platform length controls
+
+**Engine candidate.** Studio uses `extensions/platform-span.js` to keep one
+end fixed, limit length to the map and protect space for end pieces. The
+PNG editor measures the drag from pointer-down. A trimmed box keeps its
+insets and a snapped resize preserves grid-compatible widths. Test both
+placement pivots with `npm run studio:apply:test` and the Tile Paint browser
+check above. Existing density painting and single PNG scaling stay separate.
+
+Branch `feat/expandable-platforms` builds on Studio `9097c72` and kit 0.6.0
+(`0a721fbe79d9`). The shared workspace and three-piece tool originated in
+local commits `0904b72` and `1c1d88d`. Their corresponding GitHub trees are
+in `5377655` and `373def0`. There is no new Engine package field.
