@@ -50,13 +50,17 @@ export async function prepareHeatArtwork(sections, assetCatalog, artwork) {
   const scrollingIds = new Set();
   for (const { document } of sections) {
     for (const object of document.objects) {
+      const colorField = object.heatField && object.heatField.mode !== "uniform";
       if (object.tilePaint) {
-        if (object.heatField || object.heatBackground || object.heatReceiver) {
+        if (colorField || object.heatBackground || object.heatReceiver) {
           platforms.set(`${document.id}/${object.id}`, object);
         }
         continue;
       }
-      if (object.heatField?.sourceAssetId) ids.add(object.heatField.sourceAssetId);
+      const source = object.heatField?.sourceAssetId;
+      // Static Uniform artwork can use normal rendering. Keep animated visuals
+      // on the simulation timeline and always prepare contact heat separately.
+      if (source && (colorField || assetCatalog[source]?.importedInfo?.format === "gif")) ids.add(source);
       if (object.heatBackground || object.heatReceiver) ids.add(object.assetId);
       if (object.scrollingBackground) {
         ids.add(object.assetId);

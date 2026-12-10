@@ -237,7 +237,7 @@
               <button type="button" id="panorama-settings" class="tool-button" title="Select the background in the Inspector">Backdrop</button>
               <button type="button" id="panorama-fit" class="tool-button">Fit all</button>
               <label>Panel <input id="panorama-panel" type="number" min="1" step="1" value="1" aria-label="Go to panel"><span id="panorama-count"></span></label>
-              <label class="toggle" title="Preview heat intensity. Red is warm, yellow is hottest. This does not turn damage on."><input type="checkbox" id="panorama-heat"> Heat map</label>
+              <label class="toggle" title="Preview background colors only. Uniform fields apply full damage independently of this map."><input type="checkbox" id="panorama-heat"> Heat map</label>
               <label>Frame <input type="range" id="panorama-frame" min="0" step="1" value="0" aria-label="Preview animation frame"></label>
               <output id="panorama-counter"></output>
               <span id="panorama-info"></span><span id="panorama-point"></span>
@@ -436,10 +436,17 @@
               <div id="heat-receiver-settings" hidden>
                 <label>Heat background<select id="heat-background-source"></select></label>
                 <label>Peak damage per second (contact)<input id="heat-contact-dps" type="number" min="0" max="100000" step="any"></label>
-                <p>Use Player Settings &gt; Movement &gt; Side-view Jump / Flap. Only grounded feet on this copy's solid boxes take contact heat. Tint uses the same local background pixels.</p>
+                <p>Use Player Settings &gt; Movement &gt; Side-view Jump / Flap. Only grounded feet on this copy's solid boxes take contact heat. Tint uses the same local background pixels. With a Heat Field on this object, the stronger effect applies once.</p>
               </div>
               <label id="heat-attach-control" class="check"><input id="heat-attach" type="checkbox"> Attach Heat Field</label>
               <div id="heat-field-settings" hidden>
+                <label>Heat mode
+                  <select id="heat-mode" aria-describedby="heat-mode-help">
+                    <option value="color">Color Based</option>
+                    <option value="uniform">Uniform</option>
+                  </select>
+                </label>
+                <p id="heat-mode-help"></p>
                 <p id="heat-attached-source" hidden></p>
                 <label id="heat-source-control">Source artwork<select id="heat-source"></select></label>
                 <label>Peak damage per second<input id="heat-peak-dps" type="number" min="0" max="100000" step="any"></label>
@@ -451,7 +458,6 @@
                   <label>Field width<input id="heat-width" type="number" min="1" max="2048" step="1"></label>
                   <label>Field height<input id="heat-height" type="number" min="1" max="2048" step="1"></label>
                 </div>
-                <p>Heat uses the artwork’s colors across the field. Yellow does peak damage. Orange and red do less. Dark, cool and transparent pixels stay safe.</p>
               </div>
               <label class="check"><input id="object-health" type="checkbox"> Enable health</label>
               <label id="health-settings">Maximum health (HP)<input id="object-max-hp" type="number" min="1" max="1000000" step="1"></label>

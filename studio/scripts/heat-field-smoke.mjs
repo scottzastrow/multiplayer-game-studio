@@ -119,10 +119,18 @@ export async function exerciseHeat({ origin, directory, click, setValue, selectF
   await dropHeat(1096, 1070);
   assert.equal((await draft()).objects.length, seed.objects.length);
   assert.equal((await getRock()).heatField.area.y, -16, "a repeated drop preserves the edited area");
+  assert.equal(await evaluate('document.querySelector("#heat-mode").value'), "color");
+  await setValue("#heat-mode", "uniform");
+  assert.equal((await getRock()).heatField.mode, "uniform");
+  await click("#undo"); assert.equal((await getRock()).heatField.mode, undefined);
+  await click("#redo");
   await click("#save"); await waitFor('document.querySelector("#save").disabled');
   await reload();
   assert.equal((await getRock()).heatField.area.y, -16);
   await select("rock");
+  assert.equal(await evaluate('document.querySelector("#heat-mode").value'), "uniform");
+  await setValue("#heat-mode", "color");
+  assert.equal((await getRock()).heatField.mode, undefined);
   await click("#edit-heat"); await click("#heat-fit");
   assert.equal((await getRock()).heatField.area, undefined);
   await click("#heat-attach");
@@ -139,6 +147,11 @@ export async function exerciseHeat({ origin, directory, click, setValue, selectF
   assert.equal((await draft()).objects.find(object => object.id === "lava").heatBackground, undefined);
   await click("#redo");
   await select("rock"); await click("#heat-receiver"); await setValue("#heat-contact-dps", "30");
+  const receiver = (await getRock()).heatReceiver;
+  await click("#heat-attach");
+  await setValue("#heat-mode", "uniform");
+  await setValue("#heat-peak-dps", "18");
+  assert.deepEqual((await getRock()).heatReceiver, receiver);
   await select("png-blast"); await click("#heat-attach"); await setValue("#heat-peak-dps", "18");
   await setValue("#heat-peak-dps", "");
   assert.equal((await draft()).objects.find(object => object.id === "png-blast").heatField.peakDamagePerSecond, 18);
@@ -239,21 +252,24 @@ export async function exerciseHeat({ origin, directory, click, setValue, selectF
       await click("#section-confirm"); await click("#save");
       await waitFor('document.querySelector("#save").disabled');
     }
-    for (const scenario of ["hot", "safe", "gif-air", "png-air", "gif-attached-air"]) {
+    for (const scenario of ["hot", "safe", "uniform", "uniform-hot", "gif-air", "png-air", "gif-attached-air"]) {
       const current = structuredClone(saved);
-      current.objects[0].transform = { x: scenario === "hot" ? 1120 : scenario === "safe" ? 1024
+      const grounded = ["hot", "safe", "uniform", "uniform-hot"].includes(scenario);
+      if (!scenario.startsWith("uniform")) delete current.objects.find(o => o.id === "rock").heatField.mode;
+      current.objects[0].transform = { x: scenario.endsWith("hot") ? 1120 : grounded ? 1024
         : scenario === "gif-air" ? 1344 : scenario === "png-air" ? 1632 : 1856, y: 960 };
       await writeDesign(current);
       await start();
       assert.equal(await evaluate('document.querySelector("#play-host canvas").dataset.testid'),
         connected ? "connected-preview" : "generic-preview");
-      if (scenario === "hot" || scenario === "safe") {
+      if (grounded) {
         await waitFor('JSON.parse(document.querySelector("#play-host canvas").dataset.playerState).grounded');
         const before = await playState();
         await waitTicks(20);
         const after = await playState();
-        assert.ok(Math.abs(before.state.hp - after.state.hp - (scenario === "hot" ? after.tick - before.tick : 0)) < 1e-6,
-          "only local feet heat damages, once per source despite overlapping solid boxes");
+        const dps = scenario.endsWith("hot") ? 30 : scenario === "uniform" ? 18 : 0;
+        assert.ok(Math.abs(before.state.hp - after.state.hp - dps * (after.tick - before.tick) / 30) < 1e-6,
+          "background and field damage use the stronger rate on the same rock");
         assert.deepEqual(await pixel(1040, 1080), [128, 128, 128, 255], "safe end keeps untinted rock pixels");
         assert.deepEqual(await pixel(1200, 1080), [211, 194, 45, 255], "hot end tints from its own local background pixel");
         if (!connected && scenario === "hot") {
