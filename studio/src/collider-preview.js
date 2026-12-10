@@ -13,12 +13,13 @@ export function boxResizeHandles(bounds) {
   ];
 }
 
-export function drawColliderBox(context, rect, { selected = false, zoom = 1 } = {}) {
+export function drawColliderBox(context, rect, { selected = false, zoom = 1, heat = false } = {}) {
   const unit = 1 / zoom;
+  const color = heat ? "#ffab38" : "#ff6670";
   context.save();
   context.setLineDash([]);
-  context.fillStyle = "#db718240";
-  context.strokeStyle = "#ff6670";
+  context.fillStyle = heat ? "#ff890032" : "#db718240";
+  context.strokeStyle = color;
   context.lineWidth = (selected ? 2 : 1) * unit;
   context.fillRect(rect.x, rect.y, rect.width, rect.height);
   context.strokeRect(rect.x, rect.y, rect.width, rect.height);
@@ -29,7 +30,7 @@ export function drawColliderBox(context, rect, { selected = false, zoom = 1 } = 
       context.fillStyle = "#111820";
       context.fillRect(x - handle / 2 - unit, y - handle / 2 - unit, handle + 2 * unit, handle + 2 * unit);
       context.strokeRect(x - handle / 2 - unit, y - handle / 2 - unit, handle + 2 * unit, handle + 2 * unit);
-      context.fillStyle = "#ff6670";
+      context.fillStyle = color;
       context.fillRect(x - handle / 2, y - handle / 2, handle, handle);
     }
   }

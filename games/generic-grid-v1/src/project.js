@@ -1,6 +1,7 @@
 import { drawTilePaint, validateTilePaint } from "../../../studio/extensions/tile-paint.js";
 import { isProjectMapId } from "../../../studio/project-identity.js";
 import { HEAT_SETTINGS, validateHeatSettings } from "./heat.js";
+export { heatAreaBounds } from "./heat.js";
 import { panoramaBounds } from "../../../studio/world-coordinates.js";
 import { validateScrollingBackground } from "./scrolling-background.js";
 import { validatePlayerLives } from "./lives.js";
@@ -58,7 +59,7 @@ export const ASSET_CATALOG = Object.freeze({
   "generic-heat-field": Object.freeze({
     ...primitive("Heat Field", "prop", "#ff7800"), size: { width: 128, height: 128 },
     heatFieldTool: true, paint: null,
-    details: "Non-solid PNG/GIF pixel heat. Choose source artwork in the Inspector.",
+    details: "Drop onto a PNG, GIF or platform to attach heat. Drop in empty space to choose a separate source.",
     playNote: "Opt-in pixel heat; does not block movement. Local Studio Play only."
   })
 });
@@ -212,11 +213,11 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
       }
     } else validatePlacementSize(object.size, asset);
     validateTilePaint(object, assetCatalog);
-    validateHeatSettings(object, asset, assetCatalog);
     validateScrollingBackground(object, asset);
     exact(object.transform, ["x", "y"], "Transform");
     const { x, y } = object.transform;
     const limit = object.scrollingBackground || !span ? document.bounds : span;
+    validateHeatSettings(object, asset, assetCatalog, limit);
     if (object.type === "collision") validateStandaloneCollider(object, limit);
     validateAttachedColliders(object, asset);
     const bounds = objectBounds(object, assetCatalog);
@@ -285,6 +286,48 @@ export function hitTest(document, point, selectable, assetCatalog = ASSET_CATALO
       point.y >= bounds.y && point.y < bounds.y + bounds.height;
   }) ?? null;
 }
+// For an existing unassigned field, prefer the topmost imported placement
+// under its center. Otherwise use the largest overlap, breaking ties by z-order.
+export function underlyingArtwork(document, field, assetCatalog, selectable = () => true) {
+  if (!assetCatalog[field.assetId]?.heatFieldTool || field.heatField?.sourceAssetId) return null;
+  const box = objectBounds(field, assetCatalog);
+  let best = null, bestArea = 0;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  for (const candidate of ordered(document).reverse()) {
+    if (!assetCatalog[candidate.assetId]?.imported || candidate.scrollingBackground || !selectable(candidate)) continue;
+    const r = objectBounds(candidate, assetCatalog);
+    if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) return candidate;
+    const area = Math.max(0, Math.min(box.x + box.width, r.x + r.width) - Math.max(box.x, r.x)) *
+      Math.max(0, Math.min(box.y + box.height, r.y + r.height) - Math.max(box.y, r.y));
+    if (area > bestArea) { bestArea = area; best = candidate; }
+  }
+  return best;
+}
+
+export function attachHeat(document, target, field = null) {
+  const heatField = target.heatField ?? {
+    sourceAssetId: target.assetId, peakDamagePerSecond: field?.heatField.peakDamagePerSecond ?? 25
+  };
+  return { ...document, objects: document.objects.filter(o => o !== field)
+    .map(o => o === target ? { ...o, heatField } : o) };
+}
+
+// Repair older source-free overlays in the Play snapshot only. Never change
+// the saved draft or stack a second effect on an already heated placement.
+export function resolveHeatOverlays(document, catalog) {
+  let result = document;
+  for (const field of document.objects) {
+    if (!catalog[field.assetId]?.heatFieldTool || field.heatField?.sourceAssetId) continue;
+    const target = underlyingArtwork(result, field, catalog);
+    if (!target) throw new Error(`Heat Field ${field.id} has no source. Move it over a PNG/GIF or choose Source artwork in the Inspector.`);
+    if (field.health) {
+      result = { ...result, objects: result.objects.map(o => o === field ?
+        { ...field, heatField: { ...field.heatField, sourceAssetId: target.assetId } } : o) };
+    } else result = attachHeat(result, target, field);
+  }
+  return result;
+}
+
 export const isUnresolvedCollision = () => false;
 export const floorDocumentGrid = () => null;
 export function playStartProblems(document, assetCatalog = ASSET_CATALOG) {

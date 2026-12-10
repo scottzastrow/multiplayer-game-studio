@@ -79,6 +79,57 @@ export async function exerciseHeat({ origin, directory, click, setValue, selectF
     generic.createDesignObject("gif-attached", asset("GIF blast"), { x: 1868, y: 972 }, 5, catalog),
     generic.createDesignObject("dummy", "generic-marker", { x: 1384, y: 936 }, 6, catalog));
   await writeDesign(seed);
+  const world = (x, y) => evaluate(`window.__studioTest.worldToClient(${x},${y})`);
+  const drag = async (from, to) => {
+    for (const [type, point] of [["mousePressed", from], ["mouseMoved", to], ["mouseReleased", to]]) {
+      await cdp("Input.dispatchMouseEvent", { type, ...point, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    }
+  };
+  const dropHeat = async (x, y) => {
+    const card = await evaluate(`(async () => {
+      const card = document.querySelector('.asset-card[data-asset-id="generic-heat-field"]');
+      card.scrollIntoView({ block: "center" });
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const r = card.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    await drag(card, await world(x, y));
+  };
+  await evaluate("window.__studioTest.setView({ zoom: 1, cameraX: 880, cameraY: 840 })");
+  const rockBefore = seed.objects.find(o => o.id === "rock");
+  const getRock = async () => (await draft()).objects.find(o => o.id === "rock");
+  await dropHeat(1100, 1080);
+  assert.deepEqual((await getRock()).heatField, { sourceAssetId: asset("Rock"), peakDamagePerSecond: 25 });
+  assert.equal((await draft()).objects.length, seed.objects.length);
+  assert.equal(await evaluate('document.querySelector("#edit-heat").getAttribute("aria-pressed")'), "true");
+  await drag(await world(1248, 1120), await world(1200, 1104));
+  const resized = await getRock();
+  assert.deepEqual(resized.heatField.area, { x: 0, y: 0, width: 208, height: 48 });
+  assert.deepEqual({ ...rockBefore, heatField: resized.heatField }, resized, "both boxes and artwork are unchanged");
+  await cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...await world(992, 1056), button: "left", buttons: 1, clickCount: 1 });
+  await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...await world(1016, 1072), button: "left", buttons: 1 });
+  assert.notDeepEqual(await getRock(), resized);
+  for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape" });
+  await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...await world(1016, 1072), button: "left", buttons: 0 });
+  assert.deepEqual(await getRock(), resized, "Escape restores the previous heat area");
+  await drag(await world(1096, 1056), await world(1096, 1040));
+  assert.deepEqual((await getRock()).heatField.area, { x: 0, y: -16, width: 208, height: 64 });
+  await click("#undo"); assert.deepEqual(await getRock(), resized);
+  await click("#redo");
+  await dropHeat(1096, 1070);
+  assert.equal((await draft()).objects.length, seed.objects.length);
+  assert.equal((await getRock()).heatField.area.y, -16, "a repeated drop preserves the edited area");
+  await click("#save"); await waitFor('document.querySelector("#save").disabled');
+  await reload();
+  assert.equal((await getRock()).heatField.area.y, -16);
+  await select("rock");
+  await click("#edit-heat"); await click("#heat-fit");
+  assert.equal((await getRock()).heatField.area, undefined);
+  await click("#heat-attach");
+  assert.deepEqual(await getRock(), rockBefore);
+  await click("#save"); await waitFor('document.querySelector("#save").disabled');
+  await reload();
+
   await click("#player-settings");
   await setValue("#player-control-mode", "keyboard-only");
   await click("#player-settings-close");
@@ -107,6 +158,11 @@ export async function exerciseHeat({ origin, directory, click, setValue, selectF
   const field = (await draft()).objects.find(object => object.assetId === "generic-heat-field");
   assert.ok(field, "Game Assets places a standalone non-solid Heat Field");
   await select(field.id);
+  await evaluate("window.__studioTest.setView({ zoom: 0.5, cameraX: 1000, cameraY: 800 })");
+  await drag(await world(field.transform.x + 128, field.transform.y + 64),
+    await world(field.transform.x + 160, field.transform.y + 64));
+  assert.equal((await draft()).objects.find(o => o.id === field.id).size.width, 160);
+  await click("#undo");
   await setValue("#heat-source", asset("GIF blast"));
   await setValue("#heat-peak-dps", "24");
   await setValue("#heat-width", "128"); await setValue("#heat-height", "384");

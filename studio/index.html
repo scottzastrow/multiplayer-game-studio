@@ -440,13 +440,18 @@
               </div>
               <label id="heat-attach-control" class="check"><input id="heat-attach" type="checkbox"> Attach Heat Field</label>
               <div id="heat-field-settings" hidden>
+                <p id="heat-attached-source" hidden></p>
                 <label id="heat-source-control">Source artwork<select id="heat-source"></select></label>
                 <label>Peak damage per second<input id="heat-peak-dps" type="number" min="0" max="100000" step="any"></label>
+                <button id="heat-link" type="button" hidden>Attach to artwork underneath</button>
+                <button id="edit-heat" type="button" aria-pressed="false">Edit Heat Area</button>
+                <button id="heat-fit" type="button" hidden>Fit Heat to Artwork</button>
+                <p id="heat-edit-help" hidden>Drag an orange handle to resize the field. Drag inside to move it.</p>
                 <div id="heat-size-controls">
                   <label>Field width<input id="heat-width" type="number" min="1" max="2048" step="1"></label>
                   <label>Field height<input id="heat-height" type="number" min="1" max="2048" step="1"></label>
                 </div>
-                <p>Current PNG/GIF pixels damage in midair without adding a solid collider. Yellow = peak; orange/red = less; dark/transparent = zero.</p>
+                <p>Heat uses the artwork’s colors across the field. Yellow does peak damage. Orange and red do less. Dark, cool and transparent pixels stay safe.</p>
               </div>
               <label class="check"><input id="object-health" type="checkbox"> Enable health</label>
               <label id="health-settings">Maximum health (HP)<input id="object-max-hp" type="number" min="1" max="1000000" step="1"></label>

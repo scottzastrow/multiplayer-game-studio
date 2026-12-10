@@ -28,7 +28,14 @@ export function mountHeatHud(slot) {
   };
 }
 
-export function validateHeatSettings(object, asset, catalog) {
+// Custom areas follow the placement. Without an override the field follows
+// the full artwork, including subsequent artwork and Tile Paint resizes.
+export function heatAreaBounds(object, bounds) {
+  const area = object.heatField?.area;
+  return area ? { ...area, x: bounds.x + area.x, y: bounds.y + area.y } : bounds;
+}
+
+export function validateHeatSettings(object, asset, catalog, limit) {
   if (object.health !== undefined && (!exact(object.health, ["maxHp"]) ||
       !Number.isInteger(object.health.maxHp) || object.health.maxHp < 1 || object.health.maxHp > 1000000)) {
     throw new TypeError("Maximum health must be 1-1000000 whole HP.");
@@ -38,11 +45,25 @@ export function validateHeatSettings(object, asset, catalog) {
   }
   if (object.heatField !== undefined) {
     const field = object.heatField;
-    if ((!asset.imported && !asset.heatFieldTool) || !exact(field, ["sourceAssetId", "peakDamagePerSecond"]) ||
+    const custom = field && Object.hasOwn(field, "area");
+    if ((!asset.imported && !asset.heatFieldTool) ||
+        !exact(field, ["sourceAssetId", "peakDamagePerSecond", ...(custom ? ["area"] : [])]) ||
         !damage(field.peakDamagePerSecond) ||
         (field.sourceAssetId !== null && !catalog[field.sourceAssetId]?.imported) ||
         (!asset.heatFieldTool && field.sourceAssetId !== object.assetId)) {
       throw new TypeError("Heat Fields require PNG/GIF source artwork and Peak damage per second between 0 and 100000.");
+    }
+    if (custom) {
+      const area = field.area;
+      if (!asset.imported || object.scrollingBackground || !exact(area, ["x", "y", "width", "height"]) ||
+          ![area.x, area.y, area.width, area.height].every(Number.isSafeInteger) ||
+          ![area.width, area.height].every(n => n > 0 && n <= 2048)) {
+        throw new TypeError("Heat area requires a PNG/GIF placement and whole dimensions from 1 to 2048 px.");
+      }
+      const rect = heatAreaBounds(object, importedBounds(object, asset));
+      if (rect.x < 0 || rect.y < 0 || rect.x + rect.width > limit.width || rect.y + rect.height > limit.height) {
+        throw new TypeError("Keep the heat area inside the map. Resize the field or fit it to the artwork.");
+      }
     }
   } else if (asset.heatFieldTool) throw new TypeError("A standalone Heat Field requires its settings.");
   if (object.heatReceiver !== undefined) {
@@ -73,7 +94,8 @@ export function createGenericHeat(sections, catalog, artwork,
     return value;
   };
   const fields = entries.filter(entry => entry.object.heatField).map(entry => ({
-    ...entry, animation: animation(entry.object.tilePaint ? entry.id : entry.object.heatField.sourceAssetId),
+    ...entry, bounds: heatAreaBounds(entry.object, entry.bounds),
+    animation: animation(entry.object.tilePaint ? entry.id : entry.object.heatField.sourceAssetId),
     peak: entry.object.heatField.peakDamagePerSecond
   }));
   const receivers = entries.filter(entry => entry.object.heatReceiver).map(entry => {
@@ -99,9 +121,15 @@ export function createGenericHeat(sections, catalog, artwork,
     for (const field of fields) {
       if (field.id === id) continue;
       const amount = field.peak * integrateHeat(field.animation, start, dt,
-        frame => Math.max(...shapes.map(shape => scrolling?.matches(field.object, { id: field.mapId })
-          ? scrolling.sampleShape(frame, shape) : scrolling
-            ? scrolling.sampleShape(frame, shape, field.bounds) : shapeHeat(frame, field.bounds, shape))));
+        frame => Math.max(...shapes.map(shape => {
+          // Solid surfaces stop the player exactly at the edge. Count contact
+          // using the same tolerance as grounded heat, once per source.
+          const sample = field.colliders.length && shape.radius !== undefined
+            ? { ...shape, radius: shape.radius + 0.02 } : shape;
+          return scrolling?.matches(field.object, { id: field.mapId })
+            ? scrolling.sampleShape(frame, sample) : scrolling
+              ? scrolling.sampleShape(frame, sample, field.bounds) : shapeHeat(frame, field.bounds, sample);
+        })));
       sources.set(field.id, amount);
     }
     if (grounded) for (const receiver of receivers) {
