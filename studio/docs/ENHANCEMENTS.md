@@ -784,3 +784,14 @@ Source baseline 0904b72 on 9097c72. Run `npm run studio:apply:test`,
 The browser check uses generated artwork and disposable storage. Set
 STUDIO_TILE_TEST_ZIP to a new path to preserve the fixture ZIP for a separate
 Engine import test. Browser success alone does not verify hosted deployment.
+
+### Protected Generic Grid starter
+
+Studio can install the original Ostrich project as a hosted starter.
+Copying reuses project storage, the full Generic Grid document, the
+registered asset catalog, section validation and the current preview.
+A read-only source snapshot supplies the design and credit metadata.
+The operator controls the source, and the browser cannot upload or
+replace a starter. This extends Studio only and requires no Engine API
+or schema change. Local Play and multiplayer export retain their existing
+capabilities. See the operator instructions in DEVELOPMENT.md.

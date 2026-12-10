@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { readOstrichStarter } from "../../tools/read-ostrich-starter.mjs";
+import { gunzipSync } from "node:zlib";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 
@@ -19,22 +21,28 @@ let studio;
 try {
   engine.listen(8082, "127.0.0.1");
   await once(engine, "listening");
-  studio = spawn(process.execPath, ["studio/server.mjs"], {
-    env: {
-      ...process.env,
-      STUDIO_PUBLIC_ORIGIN: origin,
-      STUDIO_DATABASE_PATH: resolve(directory, "studio.sqlite"),
-      STUDIO_API_PORT: "0"
-    },
-    stdio: ["ignore", "pipe", "inherit"]
-  });
-  const address = await new Promise((resolve, reject) => {
-    studio.stdout.on("data", chunk => {
-      const url = String(chunk).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
-      if (url) resolve(url);
+  const starterPath = resolve(directory, "starter.json.gz");
+  async function launch() {
+    studio = spawn(process.execPath, ["studio/server.mjs"], {
+      env: {
+        ...process.env,
+        STUDIO_PUBLIC_ORIGIN: origin,
+        STUDIO_WORKSPACES_PATH: resolve(directory, "accounts"),
+        STUDIO_OSTRICH_STARTER: starterPath,
+        STUDIO_DATABASE_PATH: resolve(directory, "studio.sqlite"),
+        STUDIO_API_PORT: "0"
+      },
+      stdio: ["ignore", "pipe", "inherit"]
     });
-    studio.once("exit", code => reject(new Error(`Studio exited (${code}) before listening`)));
-  });
+    return new Promise((resolve, reject) => {
+      studio.stdout.on("data", chunk => {
+        const url = String(chunk).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+        if (url) resolve(url);
+      });
+      studio.once("exit", code => reject(new Error(`Studio exited (${code}) before listening`)));
+    });
+  }
+  let address = await launch();
   const api = (path, cookie, options = {}) => fetch(address + path, {
     ...options,
     headers: { Cookie: cookie, ...options.headers }
@@ -72,6 +80,54 @@ try {
   assert.equal((await api(`${assets}/${assetId}`, "second")).status, 404);
   assert.ok((await (await api(projects, "first")).json()).maps.some(map => map.projectId === projectId));
   assert.ok(!(await (await api(projects, "second")).json()).maps.some(map => map.projectId === projectId));
+  // Build an operator snapshot from just the new game in a disposable account.
+  const copy = "/api/starters/ostrich/copy";
+  assert.equal((await post(copy, "first", {})).status, 404);
+  studio.kill();
+  await once(studio, "exit");
+  const source = resolve(directory, "accounts", workspace);
+  const local = resolve(directory, "local");
+  mkdirSync(resolve(local, "studio/data"), { recursive: true });
+  cpSync(resolve(source, "studio.sqlite"), resolve(local, "studio/data/studio.sqlite"));
+  cpSync(resolve(source, "games"), resolve(local, "games"), { recursive: true });
+  const snapshot = readOstrichStarter(local, projectId);
+  const spec = JSON.parse(gunzipSync(snapshot.data));
+  assert.equal(spec.maps.length, 1);
+  assert.equal(spec.assets.length, 1);
+  assert.equal(spec.imports[0].author, "Test");
+  assert.ok(!JSON.stringify(spec).includes("astraeum-tower-floor-1"));
+  rmSync(resolve(local, "games", projectId, "assets"), { recursive: true });
+  assert.throws(() => readOstrichStarter(local, projectId));
+  writeFileSync(starterPath, snapshot.data);
+  address = await launch();
+  const listed = await (await api(projects, "first")).json();
+  assert.equal(listed.starter.author, "Test");
+  assert.equal(listed.starter.name, project.name);
+  const id = listed.starter.projectId;
+  assert.ok(!listed.maps.some(m => m.projectId === id));
+  assert.equal((await post(copy, "unknown", {})).status, 401);
+  assert.equal((await post(copy, "second", {})).status, 403);
+  assert.equal((await post(copy, "first", {}, "https://other.example")).status, 403);
+  assert.equal((await api(copy, "first")).status, 405);
+  assert.equal((await post(copy, "first", {})).status, 201);
+  assert.equal((await post(copy, "first", {})).status, 200);
+  const after = (await (await api(projects, "first")).json()).maps;
+  assert.equal(after.filter(m => m.projectId === id).length, 1);
+  assert.equal(after.find(m => m.projectId === id).project.name, "Private game (starter 1)");
+  assert.ok(after.find(m => m.projectId === projectId).supported);
+  const art = projects + "/" + id + "/assets/" + assetId;
+  assert.equal((await api(art, "first")).status, 200);
+  assert.equal((await api(art, "second")).status, 404);
+  const other = second.headers.get("X-Studio-Workspace");
+  const copied = await api(copy, "second", { method: "POST", headers: { Origin: origin, "X-Studio-Workspace": other } });
+  assert.equal(copied.status, 201);
+  const change = await api(art, "first", { method: "DELETE", headers: { Origin: origin, "X-Studio-Workspace": workspace } });
+  assert.equal(change.status, 204);
+  assert.equal((await post(copy, "first", {})).status, 200);
+  assert.equal((await api(art, "first")).status, 404);
+  assert.equal((await api(art, "second")).status, 200);
+  assert.deepEqual(readFileSync(starterPath), snapshot.data);
+  console.log("Protected starter, isolated copies, name conflict, missing art and repeat opens passed.");
   accounts.delete("first");
   assert.equal((await api(projects, "first")).status, 401);
   console.log("Hosted workspaces passed: private projects and artwork, wrong-origin writes, stale tabs and revocation.");

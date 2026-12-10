@@ -28,3 +28,6 @@ dist/
 
 !/engine/artifacts/multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip
 !/engine/artifacts/multiplayer-game-developer-kit-0.6.0-0a721fbe79d9.zip.sha256
+
+# Operator-supplied Studio starter, outside the public web build
+/starter-data/ostrich/

@@ -3132,3 +3132,28 @@ For Generic Grid, the browser check verifies the preview runtime pixels,
 a saved asymmetric collider and the PNG columns in a supported ZIP. A local
 two-player Engine check used that ZIP in a disposable account database.
 See the [Tile Paint guide](../README.md#tile-paint) for the editing steps.
+
+### Operator-installed Ostrich starter
+
+Based on Studio e0e0c05 and developer kit 0.6.0. The operator calls
+`readOstrichStarter(root, projectId)` in `tools/read-ostrich-starter.mjs`
+on a saved local Studio project. The read-only SQLite transaction selects
+the active levels, sections, registered artwork and credit metadata of that
+project. Check publication rights for everything in its palette, including
+unplaced images. Save its gzip data outside the web root under
+`starter-data/ostrich/starter.json.gz` in the release. Keep this file
+out of Git. Other projects, backups and executable game files stay local.
+
+Before activation run `node studio/server.mjs --verify-ostrich-starter`
+as the Studio service user. This checks the installed file by creating and
+reopening a copy in a temporary workspace. Hosted Studio without this file
+keeps the normal picker. The authenticated list returns a summary only.
+A same-origin workspace-bound POST to `/api/starters/ostrich/copy` makes
+one editable Generic Grid project per account. Repeating that operation
+returns the current starting level. A later revision must preserve existing
+copies. Saved games remain usable if the template is withdrawn.
+
+Use `node studio/scripts/hosted-workspaces-test.mjs` on a disposable
+development checkout with port 8082 free. It uses two test identities and
+a generated example, checks name conflicts and isolation, and exercises
+missing media and repeated opens. Do not run the test against production.

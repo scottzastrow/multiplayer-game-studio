@@ -1,3 +1,6 @@
+import { loadStarter } from "./ostrich-starter.mjs";
+import { tmpdir } from "node:os";
+import { mkdtempSync } from "node:fs";
 import { renderTileMedia } from "./extensions/tile-package.mjs";
 import { createServer } from "node:http";
 import { register } from "node:module";
@@ -1343,6 +1346,20 @@ function openWorkspace(databasePath, gamesDirectory) {
     }
   }
 
+  function copyOstrich() {
+    return starter.copy({
+      database, gamesDirectory,
+      runtime: resolve(root, "games/generic-grid-v1/src/runtime.js"),
+      validate(projectId, maps, levels) {
+        for (const map of maps) {
+          const problem = unsupportedReason(map, projectId, map.map_id);
+          if (problem) throw new Error(problem);
+        }
+        for (const level of levels) levelSectionPayload(projectId, level);
+      }
+    });
+  }
+
   async function handle(request, response) {
     if (request.method === "OPTIONS") {
       response.writeHead(204, { allow: "GET, PUT, POST, DELETE, OPTIONS" });
@@ -1350,6 +1367,17 @@ function openWorkspace(databasePath, gamesDirectory) {
       return;
     }
     const path = new URL(request.url, "http://127.0.0.1").pathname;
+    if (path === "/api/starters/ostrich/copy") {
+      if (!starter) return send(response, 404, { error: "This starter is unavailable." });
+      if (request.method !== "POST") return send(response, 405, { error: "Use POST to create a private copy." });
+      try {
+        const result = copyOstrich();
+        return send(response, result.created ? 201 : 200, result);
+      } catch (error) {
+        console.error("Starter copy failed:", error.message);
+        return send(response, 500, { error: "Could not create your starter copy. Your existing games are unchanged." });
+      }
+    }
     if (path === "/api/skyriders" || path === "/api/skyriders/export") {
       const { skyridersRequest } = await import("../games/skyriders/workspace.mjs");
       return skyridersRequest({path,request,response,send,readJson,database});
@@ -1487,7 +1515,7 @@ function openWorkspace(databasePath, gamesDirectory) {
             project: database.prepare("SELECT name, author FROM projects WHERE project_id = ?").get(row.project_id) ?? null,
             updatedAt: row.updated_at, supported: reason === null, canAdopt, reason };
         });
-        send(response, 200, { maps });
+        send(response, 200, { maps, starter: starter?.summary });
       } catch (error) {
         console.error("Could not list saved designs:", error);
         send(response, 500, { error: "Could not list saved designs from SQLite." });
@@ -1749,10 +1777,26 @@ function openWorkspace(databasePath, gamesDirectory) {
       send(response, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
-  return { handle, close: () => database.close() };
+  return { handle, copyOstrich, close: () => database.close() };
 }
 
 const publicOrigin = process.env.STUDIO_PUBLIC_ORIGIN;
+const verifyStarter = process.argv[2] === "--verify-ostrich-starter";
+const starter = publicOrigin || verifyStarter
+  ? loadStarter(process.env.STUDIO_OSTRICH_STARTER ?? resolve(root, "starter-data/ostrich/starter.json.gz"))
+  : null;
+if (verifyStarter) {
+  if (!starter) throw new Error("No starter installed.");
+  const temporary = mkdtempSync(resolve(tmpdir(), "studio-starter-"));
+  try {
+    const workspace = openWorkspace(":memory:", temporary);
+    try {
+      if (!workspace.copyOstrich().created || workspace.copyOstrich().created) throw new Error("Starter copy failed.");
+      console.log("Starter copy verified", starter.summary.levels, starter.summary.assets);
+    } finally { workspace.close(); }
+  } finally { rmSync(temporary, { recursive: true, force: true }); }
+  process.exit(0);
+}
 const workspacesDirectory = resolve(process.env.STUDIO_WORKSPACES_PATH ?? resolve(dirname(databasePath), "accounts"));
 if (!publicOrigin) mkdirSync(dataDirectory, { recursive: true });
 const localWorkspace = publicOrigin ? null : openWorkspace(databasePath, gamesDirectory);
