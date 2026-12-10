@@ -39,26 +39,31 @@ export function isTerrainBrushAsset(asset) {
       (asset.snap.y - asset.pivot.y) % TERRAIN_CELL_SIZE === 0));
 }
 
-// Use the level's bounding span, including empty grid positions. A panorama's
-// panel guides are spaced one map height apart, even on a smaller saved map.
-export function levelBrushScale(bounds, panorama = false) {
+// Scale both axes from the horizontal section span. A scrolling panel is
+// one map height wide. Limit the side once so the brush always stays square.
+export function levelBrushScale(bounds, panorama = false, objectLimit = MAX_STROKE_CELLS) {
   const unit = panorama ? bounds.height : SECTION_SIZE;
-  return { x: Math.max(1, bounds.width / unit), y: Math.max(1, bounds.height / unit) };
+  return {
+    width: Math.max(1, bounds.width / unit),
+    maxSide: Math.max(1, Math.floor(Math.min(bounds.width / TERRAIN_CELL_SIZE, bounds.height / TERRAIN_CELL_SIZE,
+      Math.sqrt(Math.min(objectLimit, MAX_STROKE_CELLS)))))
+  };
 }
 
-export function terrainBrushDimensions(size, scale = { x: 1, y: 1 }) {
-  if (![1, 2, 4, 8].includes(size)) throw new RangeError("Brush size must be 1, 2, 4 or 8 cells.");
-  const columns = Math.round(size * scale.x), rows = Math.round(size * scale.y);
-  if (![columns, rows].every(n => Number.isSafeInteger(n) && n > 0)) throw new RangeError("Invalid brush dimensions.");
-  return { columns, rows };
+export function terrainBrushDimensions(size, scale) {
+  if (![1, 2, 4, 8].includes(size)) throw new RangeError("Brush size must be one of the four listed presets.");
+  const side = scale ? Math.min(Math.round(size * scale.width), scale.maxSide) : size;
+  if (!Number.isSafeInteger(side) || side < 1) throw new RangeError("Invalid brush dimensions.");
+  return { columns: side, rows: side };
 }
 
 export function terrainBrushFootprint(point, size = 1, scale) {
   worldToSection(point.x, point.y);
-  const { columns, rows } = terrainBrushDimensions(size, scale);
-  const start = (n, count) => (Math.floor(n / TERRAIN_CELL_SIZE) - Math.floor((count - 1) / 2)) * TERRAIN_CELL_SIZE;
-  return { x: start(point.x, columns), y: start(point.y, rows),
-    width: columns * TERRAIN_CELL_SIZE, height: rows * TERRAIN_CELL_SIZE };
+  const { columns } = terrainBrushDimensions(size, scale);
+  const offset = Math.floor((columns - 1) / 2);
+  const start = n => (Math.floor(n / TERRAIN_CELL_SIZE) - offset) * TERRAIN_CELL_SIZE;
+  const side = columns * TERRAIN_CELL_SIZE;
+  return { x: start(point.x), y: start(point.y), width: side, height: side };
 }
 
 export function rasterizeTerrainSegment(start, end) {

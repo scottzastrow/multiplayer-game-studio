@@ -3031,7 +3031,9 @@ function finishTerrainStroke() {
 }
 
 function paintScale() {
-  return state.paintScaleWithLevel ? levelBrushScale(levelBounds(), Boolean(spanFor())) : undefined;
+  if (!state.paintScaleWithLevel) return undefined;
+  const limit = state.model === ASTRAEUM_MODEL ? towerProject.MAX_DESIGN_OBJECTS : generic.MAX_DESIGN_OBJECTS;
+  return levelBrushScale(levelBounds(), Boolean(spanFor()), limit);
 }
 
 function paintGesture(point) {
@@ -3140,6 +3142,7 @@ function refreshPaintSettings(asset, busy) {
   $("#paint-density").disabled = $("#paint-spacing").disabled = busy || !supported;
   $("#paint-support").textContent = !asset ? "Choose an asset to see its Paint support."
     : supported ? `${columns} × ${rows} cells (${columns * CELL} × ${rows * CELL} world px). ` +
+      (scale ? "Both sides scale with level width, up to the map size and section limit. " : "") +
       `Asset footprint: ${asset.size.width} x ${asset.size.height} world px, unchanged. ` +
       "World-grid footprint anchors inside the brush repeat; large artwork may extend past its outline. " +
       "Minimum spacing skips nearby same-layer objects, including across seams. Static slots crossing section edges are omitted, never resized. " +

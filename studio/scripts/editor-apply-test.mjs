@@ -1493,10 +1493,10 @@ for (const model of [generic, towerProject]) {
     const before = e.documents();
     const canvas = $("#map-canvas");
     canvas.dispatch("pointermove", { clientX: 2017, clientY: 337 });
-    const footprint = terrain.terrainBrushFootprint({ x: 2017, y: 337 }, size, { x: 2, y: 1 });
+    const footprint = terrain.terrainBrushFootprint({ x: 2017, y: 337 }, size, terrain.levelBrushScale({ width: 4096, height: 2048 }));
     assert.equal(footprint.width, size * 64);
-    assert.equal(footprint.height, size * 32);
-    assert.match($("#paint-support").textContent, new RegExp(`${size * 2} × ${size} cells`));
+    assert.equal(footprint.height, footprint.width);
+    assert.match($("#paint-support").textContent, new RegExp(`${size * 2} × ${size * 2} cells`));
     assert.deepEqual(JSON.parse(canvas.dataset.paintFootprint), { ...footprint, problem: null });
     assert.equal(e.documents(), before, "cursor preview never edits documents");
     assert.ok(canvas.getContext().calls.some(call => call.method === "strokeRect" &&
@@ -1507,7 +1507,7 @@ for (const model of [generic, towerProject]) {
     const after = e.documents();
     const terrainCount = state.sections.reduce((sum, section) => sum +
       section.document.objects.filter(object => object.type === "terrain-tile").length, 0);
-    assert.equal(terrainCount, (size * 2 + 2) * size);
+    assert.equal(terrainCount, (size * 2 + 2) * (size * 2));
     assert.ok(state.sections.every(section => section.document.objects.some(object => object.type === "terrain-tile")));
     assert.equal(state.undo.length, 1, "one history entry covers the complete cross-section stroke");
     $("#undo").click();
@@ -1553,7 +1553,7 @@ for (const model of [generic, towerProject]) {
     assert.match($("#paint-support").textContent, /Asset footprint: 32 x 32/);
     e.drag([[640, 640], [800, 640]]);
     assert.equal(state.sections.reduce((sum, section) => sum +
-      section.document.objects.filter(object => object.type === "wall").length, 0), (size * 2 + 5) * size,
+      section.document.objects.filter(object => object.type === "wall").length, 0), (size * 2 + 5) * (size * 2),
     "explicit static walls repeat at their actual footprint using the selected brush size");
     e.tool("select");
     assert.equal($("#paint-options").hidden, true);

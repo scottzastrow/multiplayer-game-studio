@@ -90,19 +90,20 @@ async function request(origin, path, method = "GET", body) {
 
 try {
   for (const [width, height] of [[1, 1], [10, 1], [1, 10], [5, 4]]) {
-    const scale = levelBrushScale({ width: width * 2048, height: height * 2048 });
+    const scale = levelBrushScale({ width: width * 2048, height: height * 2048 }, false, generic.MAX_DESIGN_OBJECTS);
     const sections = Array.from({ length: width * height }, (_, i) => ({
       ...section(generic, i % width - Math.floor(width / 2), `s${i}`),
       gridY: Math.floor(i / width) - Math.floor(height / 2)
     }));
-    const point = { x: width === 1 ? 512 : 0, y: height === 1 ? 512 : 0 };
+    const point = { x: width === 1 ? 512 : 0, y: height === 1 ? 1024 : 0 };
     for (const brushSize of [1, 2, 4, 8]) {
       const brush = { brushSize, scale, cells: new Map() };
       extendTerrainStroke(brush, point);
       const outline = terrainBrushFootprint(point, brushSize, scale);
-      assert.equal(outline.width, width * brushSize * 32);
-      assert.equal(outline.height, height * brushSize * 32);
-      assert.equal(brush.cells.size, width * height * brushSize ** 2);
+      const side = Math.min(width * brushSize, 63);
+      assert.equal(outline.width, side * 32);
+      assert.equal(outline.height, outline.width);
+      assert.equal(brush.cells.size, side ** 2);
       for (const cell of brush.cells.values()) {
         assert.ok(cell.x >= outline.x && cell.x < outline.x + outline.width);
         assert.ok(cell.y >= outline.y && cell.y < outline.y + outline.height);
@@ -118,16 +119,33 @@ try {
       }
     }
   }
-  const panorama = levelBrushScale({ width: 10240, height: 1024 }, true);
-  assert.deepEqual(terrainBrushDimensions(8, panorama), { columns: 80, rows: 8 });
-  const wide = { cells: new Map(), brushSize: 8, scale: panorama };
-  for (const x of [1024, 1792, 1024]) extendTerrainStroke(wide, { x, y: 513 });
-  assert.equal(wide.cells.size, (80 + 24) * 8, "a fast retraced stroke preserves the rectangular sweep");
-  const bounded = { cells: new Map(), brushSize: 8, scale: { x: 2048, y: 1 } };
+  const panorama = levelBrushScale({ width: 20480, height: 2048 }, true, generic.MAX_DESIGN_OBJECTS);
+  assert.deepEqual([1, 2, 4, 8].map(n => terrainBrushDimensions(n, panorama)),
+    [10, 20, 40, 63].map(side => ({ columns: side, rows: side })));
+  const panoramaCatalog = { ...generic.ASSET_CATALOG, backdrop: importedAssetDefinition({
+    name: "Ten panels", width: 320, height: 32, format: "png", category: "prop"
+  }, generic.MODEL) };
+  const panel = section(generic, 0, "panorama");
+  panel.document.objects.push({
+    ...generic.createDesignObject("sky", "backdrop", { x: 0, y: 0 }, 0, panoramaCatalog), scrollingBackground: true
+  });
+  const stamp = { cells: new Map(), brushSize: 8, scale: panorama };
+  extendTerrainStroke(stamp, { x: 10240, y: 1024 });
+  const panoramaPlan = planPaintStroke([panel], stamp.cells.values(), options(generic, "generic-marker", {
+    assetCatalog: panoramaCatalog, validate: doc => generic.validateFloorDocument(doc, panoramaCatalog)
+  }));
+  assert.equal(panoramaPlan.placements.length, 63 ** 2, "the largest square fits in one panorama at full density");
+  assert.equal(panoramaPlan.updates[0].document.objects.length, 1 + 63 ** 2);
+  const short = levelBrushScale({ width: 10240, height: 1024 }, true, generic.MAX_DESIGN_OBJECTS);
+  assert.deepEqual(terrainBrushDimensions(8, short), { columns: 32, rows: 32 });
+  const wide = { cells: new Map(), brushSize: 4, scale: panorama };
+  for (const x of [1024, 1792, 1024]) extendTerrainStroke(wide, { x, y: 1024 });
+  assert.equal(wide.cells.size, (40 + 24) * 40, "a fast retraced stroke preserves the square brush sweep");
+  const bounded = { cells: new Map(), brushSize: 8, scale: { width: 2048, maxSide: 2048 } };
   extendTerrainStroke(bounded, { x: 0, y: 0 });
   assert.match(bounded.error, /8,192/);
   assert.equal(bounded.cells.size, 0);
-  evidence.checks.push({ scaledBrush: "1x1, 10x1, 1x10, 5x4, panorama, four-way seam and missing section passed" });
+  evidence.checks.push({ squareBrush: "1x1, 10x1, 1x10, 5x4, panorama, four-way seam and missing section passed" });
   for (const model of [generic, tower]) {
     const sections = [section(model, -1, "west"), section(model, 0, "east")];
     const id = model === generic ? "generic-tile" : "floor-cobblestone";
