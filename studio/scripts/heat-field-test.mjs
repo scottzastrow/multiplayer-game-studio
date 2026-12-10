@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import * as generic from "../../games/generic-grid-v1/src/project.js";
+import { prepareHeatArtwork } from "../extensions/heat-artwork.js";
 import { createGenericHeat } from "../../games/generic-grid-v1/src/heat.js";
 import { heatFrame, integrateHeat, pixelHeat, pointHeat, shapeHeat } from "../extensions/heat-field.js";
 import { createGenericCampaign } from "../../games/generic-grid-v1/src/package-adapter.js";
@@ -134,6 +135,58 @@ function entitiesAt(x, grounded = false) {
   overlay.heatField.sourceAssetId = "explosion";
   assert.equal(generic.resolveHeatOverlays(level, catalog), level);
 }
+// Background contact survives either choice. The stronger effect wins on
+// one placement, even when more than one of its boxes touches the player.
+{
+  const level = structuredClone(design);
+  const rock = level.objects.at(-1);
+  rock.heatField = { sourceAssetId: rock.assetId, peakDamagePerSecond: 18 };
+  for (const bad of ["background", "", null, 1, false]) {
+    rock.heatField.mode = bad;
+    assert.throws(() => generic.validateFloorDocument(level, catalog), /Color Based or Uniform/);
+  }
+  for (const mode of ["color", "uniform"]) {
+    rock.heatField.mode = mode;
+    generic.validateFloorDocument(level, catalog);
+    for (const x of [1040, 1160]) {
+      const scene = createGenericHeat([{ document: level }], catalog, artwork);
+      const player = entitiesAt(x, true);
+      scene.step(1, player);
+      near(player.values()[0].state.hp, x === 1160 ? 70 : mode === "uniform" ? 82 : 100);
+    }
+  }
+  delete rock.heatReceiver;
+  delete level.objects.find(o => o.id === "lava").heatBackground;
+  rock.heatField.area = { x: 128, y: -32, width: 128, height: 32 };
+  const sections = [{ document: level }];
+  const prepared = await prepareHeatArtwork(sections, catalog, { imported: {} });
+  assert.deepEqual(prepared.heat, {}, "uniform gray PNG needs no pixel decoding");
+  const scene = createGenericHeat(sections, catalog, prepared);
+  assert.ok(scene.isSafe({ x: 1040, y: 1048 }, 8));
+  assert.ok(!scene.isSafe({ x: 1160, y: 1048 }, 8));
+  const player = entitiesAt(1160);
+  scene.step(0.5, player);
+  near(player.values()[0].state.hp, 91);
+}
+{
+  const level = generic.createDocument("invisible", "Invisible heat");
+  const field = generic.createDesignObject("zone", "generic-heat-field", { x: 992, y: 992 }, 2, catalog);
+  field.heatField.mode = "uniform";
+  level.objects.push(field, { ...generic.createDesignObject("target", "rock", { x: 992, y: 1024 }, 3, catalog),
+    health: { maxHp: 100 } });
+  generic.validateFloorDocument(level, catalog);
+  assert.equal(generic.underlyingArtwork(level, field, catalog), null);
+  assert.equal(generic.resolveHeatOverlays(level, catalog), level, "a uniform zone remains independent over artwork");
+  for (const sourceAssetId of [null, "explosion"]) {
+    field.heatField.sourceAssetId = sourceAssetId;
+    const scene = createGenericHeat([{ document: level }], catalog, artwork);
+    const player = entitiesAt(1048);
+    for (let i = 0; i < 30; i++) scene.step(1 / 30, player);
+    near(player.values()[0].state.hp, 75);
+    near(scene.snapshot().objects[0].hp, 75);
+  }
+}
+console.log("Color Based and Uniform heat, invisible fields, background contact and custom bounds passed.");
 const dtResults = [];
 for (const updates of [1, 30, 120]) {
   const doc = structuredClone(design);
@@ -210,6 +263,16 @@ assert.equal(projection.sample(striped, { x: -4, y: 1000 }), 1);
 assert.equal(projection.sampleShape(striped, { x: 4, y: 1000, radius: 8 }), 1,
   "a player straddling panel 1 samples panel 10 across the seam");
 assert.equal(projection.sampleShape(striped, { x: 12, y: 1000, radius: 8 }), 0);
+{
+  const level = structuredClone(panorama);
+  level.objects.push({ ...generic.createDesignObject("zone", "generic-heat-field", { x: 20452, y: 1032 }, 8, panoramaCatalog),
+    size: { width: 28, height: 32 }, heatField: { mode: "uniform", sourceAssetId: null, peakDamagePerSecond: 12 } });
+  generic.validateFloorDocument(level, panoramaCatalog);
+  const scene = createGenericHeat([{ document: level }], panoramaCatalog, panoramaArtwork);
+  const player = entitiesAt(4);
+  scene.step(1, player);
+  near(player.values()[0].state.hp, 88);
+}
 const firstHot = solidFrame(20, 2, [0, 0, 0, 255]);
 for (let y = 0; y < 2; y++) firstHot.pixels.set([255, 255, 0, 255], y * 20 * 4);
 assert.equal(projection.sampleShape(firstHot, { x: 20476, y: 1000, radius: 8 }), 1);

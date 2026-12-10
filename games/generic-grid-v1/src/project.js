@@ -289,7 +289,8 @@ export function hitTest(document, point, selectable, assetCatalog = ASSET_CATALO
 // For an existing unassigned field, prefer the topmost imported placement
 // under its center. Otherwise use the largest overlap, breaking ties by z-order.
 export function underlyingArtwork(document, field, assetCatalog, selectable = () => true) {
-  if (!assetCatalog[field.assetId]?.heatFieldTool || field.heatField?.sourceAssetId) return null;
+  if (!assetCatalog[field.assetId]?.heatFieldTool || field.heatField?.sourceAssetId ||
+      field.heatField?.mode === "uniform") return null;
   const box = objectBounds(field, assetCatalog);
   let best = null, bestArea = 0;
   const x = box.x + box.width / 2, y = box.y + box.height / 2;
@@ -317,9 +318,10 @@ export function attachHeat(document, target, field = null) {
 export function resolveHeatOverlays(document, catalog) {
   let result = document;
   for (const field of document.objects) {
-    if (!catalog[field.assetId]?.heatFieldTool || field.heatField?.sourceAssetId) continue;
+    if (!catalog[field.assetId]?.heatFieldTool || field.heatField?.sourceAssetId ||
+        field.heatField?.mode === "uniform") continue;
     const target = underlyingArtwork(result, field, catalog);
-    if (!target) throw new Error(`Heat Field ${field.id} has no source. Move it over a PNG/GIF or choose Source artwork in the Inspector.`);
+    if (!target) throw new Error(`Heat Field ${field.id} has no source. Move it over a PNG/GIF, choose Source artwork, or set Heat mode to Uniform.`);
     if (field.health) {
       result = { ...result, objects: result.objects.map(o => o === field ?
         { ...field, heatField: { ...field.heatField, sourceAssetId: target.assetId } } : o) };
@@ -401,7 +403,7 @@ export function drawAsset(context, artwork, assetId, transform, { alpha = 1, ass
     context.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
     context.fillStyle = "#8b3900";
     context.font = "12px sans-serif";
-    context.fillText("Heat Field", bounds.x + 4, bounds.y + 16);
+    context.fillText(heatField?.mode === "uniform" ? "Uniform heat" : "Heat Field", bounds.x + 4, bounds.y + 16);
   } else {
     context.fillStyle = asset.color;
     if (asset.type === "spawn" || asset.type === "prop") {
@@ -428,6 +430,8 @@ export function drawDesign(context, artwork, document, {
     context.fillRect(0, 0, scrollingBackground?.bounds.width ?? document.bounds.width, document.bounds.height);
     for (const object of ordered(document)) {
       if (visible[object.layer] === false || (mode === "play" && ["spawn", "collision"].includes(object.type))) continue;
+      // The orange box for a field with no artwork is an editor guide only.
+      if (mode === "play" && object.heatField?.mode === "uniform" && !object.heatField.sourceAssetId) continue;
       if (scrollingBackground?.matches(object, document)) {
         scrollingBackground.draw(context);
         continue;

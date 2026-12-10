@@ -1279,7 +1279,7 @@ function startHeatEdit(object) {
   render();
   setStatus(state.heatEditMode
     ? "Heat attached to " + ASSET_CATALOG[object.assetId].label + ". Drag the orange handles to resize heat. Esc finishes editing."
-    : "Choose Source artwork in the Inspector, or drag this field over an imported PNG or GIF.");
+    : "Choose Uniform for an invisible field, choose Source artwork, or drag the field over a PNG or GIF.");
 }
 
 function setHeatRect(object, rect) {
@@ -1332,12 +1332,17 @@ function updateHeatInspector(object, asset) {
   $("#heat-attach-control").hidden = standalone || !asset.imported;
   $("#heat-attach").checked = Boolean(object.heatField);
   $("#heat-field-settings").hidden = !object.heatField;
+  const uniform = object.heatField?.mode === "uniform";
+  $("#heat-mode").value = uniform ? "uniform" : "color";
+  $("#heat-mode-help").textContent = uniform
+    ? "The entire field deals full damage, even over gray or transparent pixels."
+    : "Bright yellow deals full damage. Orange and red deal less. Gray, cool and transparent pixels give no field damage.";
   $("#heat-source-control").hidden = !standalone;
   $("#heat-attached-source").hidden = standalone;
   $("#heat-attached-source").textContent = object.tilePaint ? "Source is this tiled platform." : "Source is " + asset.label + ".";
   select("#heat-source", Object.entries(ASSET_CATALOG).filter(([, definition]) => definition.imported)
     .map(([value, definition]) => ({ value, label: definition.label })),
-  object.heatField?.sourceAssetId, "Choose imported PNG/GIF artwork (required)");
+  object.heatField?.sourceAssetId, uniform ? "None (invisible in Play)" : "Choose imported PNG/GIF artwork (required)");
   $("#heat-peak-dps").value = String(object.heatField?.peakDamagePerSecond ?? 25);
   const target = standalone ? generic.underlyingArtwork(state.document, object, ASSET_CATALOG, isSelectable) : null;
   $("#heat-link").hidden = !target;
@@ -1401,6 +1406,9 @@ function changeHeatSetting(id) {
     } else if (id === "heat-attach") {
       if ($("#heat-attach").checked) updated.heatField = { sourceAssetId: object.assetId, peakDamagePerSecond: 25 };
       else delete updated.heatField;
+    } else if (id === "heat-mode") {
+      if ($("#heat-mode").value === "uniform") updated.heatField.mode = "uniform";
+      else delete updated.heatField.mode; // Existing saves use Color Based implicitly.
     } else if (id === "heat-source") updated.heatField.sourceAssetId = $("#heat-source").value || null;
     else if (id === "heat-peak-dps") updated.heatField.peakDamagePerSecond = number("heat-peak-dps");
     else if (id === "heat-fit") delete updated.heatField.area;
@@ -4645,7 +4653,7 @@ function configureEvents() {
     render();
   });
   for (const id of ["scrolling-background", "panorama-source", "heat-background", "heat-receiver", "heat-background-source", "heat-contact-dps",
-    "heat-attach", "heat-source", "heat-peak-dps", "heat-width", "heat-height", "object-health", "object-max-hp"]) {
+    "heat-attach", "heat-mode", "heat-source", "heat-peak-dps", "heat-width", "heat-height", "object-health", "object-max-hp"]) {
     $(`#${id}`).addEventListener("change", () => changeHeatSetting(id));
   }
   $("#add-box-collider").addEventListener("click", addAttachedCollider);

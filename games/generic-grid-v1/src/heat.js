@@ -4,6 +4,10 @@ import { heatFrame, integrateHeat, pointHeat, shapeHeat } from "../../../studio/
 import { createScrollingBackground } from "./scrolling-background.js";
 
 export const HEAT_SETTINGS = ["heatBackground", "heatReceiver", "heatField", "health"];
+// One full-intensity sample stretches across the field. Reuse the exact
+// circle/box, contact, panorama wrapping and time rules of a color field.
+// Rendering and background receivers still use the original artwork.
+const uniformHeat = { frames: [{ width: 1, height: 1, pixels: new Uint8ClampedArray([255, 255, 0, 255]) }] };
 const key = (mapId, objectId) => `${mapId}/${objectId}`;
 const exact = (value, keys) => value && typeof value === "object" && !Array.isArray(value) &&
   Object.keys(value).sort().join(",") === [...keys].sort().join(",");
@@ -46,12 +50,16 @@ export function validateHeatSettings(object, asset, catalog, limit) {
   if (object.heatField !== undefined) {
     const field = object.heatField;
     const custom = field && Object.hasOwn(field, "area");
+    const hasMode = field && Object.hasOwn(field, "mode");
+    if (hasMode && !["color", "uniform"].includes(field.mode)) {
+      throw new TypeError("Choose Color Based or Uniform for the Heat Field.");
+    }
     if ((!asset.imported && !asset.heatFieldTool) ||
-        !exact(field, ["sourceAssetId", "peakDamagePerSecond", ...(custom ? ["area"] : [])]) ||
+        !exact(field, ["sourceAssetId", "peakDamagePerSecond", ...(custom ? ["area"] : []), ...(hasMode ? ["mode"] : [])]) ||
         !damage(field.peakDamagePerSecond) ||
         (field.sourceAssetId !== null && !catalog[field.sourceAssetId]?.imported) ||
         (!asset.heatFieldTool && field.sourceAssetId !== object.assetId)) {
-      throw new TypeError("Heat Fields require PNG/GIF source artwork and Peak damage per second between 0 and 100000.");
+      throw new TypeError("Check the Heat Field artwork and settings. Peak damage per second must be between 0 and 100000.");
     }
     if (custom) {
       const area = field.area;
@@ -90,12 +98,13 @@ export function createGenericHeat(sections, catalog, artwork,
   const byId = new Map(entries.map(entry => [entry.id, entry]));
   const animation = id => {
     const value = artwork?.heat?.[id];
-    if (!value) throw new Error(`Heat artwork ${id ?? "(unassigned)"} is not prepared. Assign a PNG/GIF source before Play.`);
+    if (!value) throw new Error(`Heat artwork ${id ?? "(unassigned)"} is not prepared. Assign a PNG/GIF source or choose Uniform for a field without artwork.`);
     return value;
   };
   const fields = entries.filter(entry => entry.object.heatField).map(entry => ({
     ...entry, bounds: heatAreaBounds(entry.object, entry.bounds),
-    animation: animation(entry.object.tilePaint ? entry.id : entry.object.heatField.sourceAssetId),
+    animation: entry.object.heatField.mode === "uniform" ? uniformHeat
+      : animation(entry.object.tilePaint ? entry.id : entry.object.heatField.sourceAssetId),
     peak: entry.object.heatField.peakDamagePerSecond
   }));
   const receivers = entries.filter(entry => entry.object.heatReceiver).map(entry => {
