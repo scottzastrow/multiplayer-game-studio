@@ -1,3 +1,4 @@
+import * as tilePaint from "../extensions/tile-paint.js";
 import { renderLayers } from "../src/layers.js";
 import assert from "node:assert/strict";
 import { readFile, mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -232,7 +233,7 @@ function editor(model) {
   let fetchHandler = async () => { throw new Error("Unexpected editor fixture request."); };
   const sandbox = createContext({
     ...browser, renderLayers, towerProject, generic, towerRender, towerEncounterTuning, towerSettings, towerLightingSettings,
-    ...boundaries, ...terrain, ...paint, ...fill, ...coordinates, ...identity, ...importedCollision, ...colliderPreview,
+    ...boundaries, ...terrain, ...tilePaint, ...paint, ...fill, ...coordinates, ...identity, ...importedCollision, ...colliderPreview,
     fetch: (...args) => fetchHandler(...args),
     createTowerInteractionState,
     RUNTIME_MAP_CELL_SIZE: 32, RUNTIME_MAX_MAP_DIMENSION: 2048, MAX_MAP_OBJECTS: 4096,
@@ -385,6 +386,52 @@ function editor(model) {
   assert.equal(state.importedAssets.length, 0);
   assert.equal(state.assetCatalog[assetId], undefined);
   console.log("Delete Asset: selection, built-in protection, cancel and confirmed palette removal passed.");
+}
+
+for (const model of [generic, towerProject]) {
+  const e = editor(model), { $, state } = e;
+  const records = tilePaint.TILE_SLOTS.map((slot, index) => ({ assetId: `asset-${String(index).repeat(64)}`,
+    name: slot, category: "prop", format: "png", collision: { x: 1, y: 0, width: 5, height: 4 },
+    width: [23, 33, 20][index], height: [32, 64, 32][index] }));
+  const catalog = { ...model.ASSET_CATALOG };
+  const images = {};
+  for (const r of records) {
+    catalog[r.assetId] = importedAssetDefinition(r, state.model);
+    images[r.assetId] = { naturalWidth: r.width, naturalHeight: r.height };
+  }
+  e.activateAssetCatalog(state.model, { catalog, images, records });
+  e.tool("tile-paint");
+  e.drag([[160, 320], [480, 320]]);
+  assert.equal(state.document.objects.length, 0, "incomplete recipe adds nothing");
+  for (const r of records) {
+    const field = $("#tile-" + r.name);
+    field.value = r.assetId;
+    field.dispatch("change");
+  }
+  const layer = state.layers[model.OBJECT_TYPES.prop.layer];
+  layer.locked = true;
+  e.drag([[160, 320], [480, 320]]);
+  assert.equal(state.document.objects.length, 0, "layer lock protects the map");
+  layer.locked = false;
+  e.drag([[160, 320], [315, 340], [480, 320]]);
+  assert.equal(state.document.objects.length, 1);
+  const platform = state.document.objects[0];
+  const bounds = model.objectBounds(platform, catalog);
+  assert.deepEqual(bounds, { x: 160, y: 320, width: 320, height: 64 });
+  assert.deepEqual(model.collisionRect(platform), bounds, "single full blocker ignores source stock boxes");
+  assert.equal(state.undo.length, 1);
+  const short = tilePaint.resizeTilePaint(platform, catalog, bounds, 192, true);
+  assert.deepEqual(model.objectBounds(short, catalog), { x: 288, y: 320, width: 192, height: 64 });
+  assert.deepEqual(model.collisionRect(short), model.objectBounds(short, catalog));
+  assert.throws(() => tilePaint.resizeTilePaint(platform, catalog, bounds, 42), /width/);
+  assert.throws(() => model.validateFloorDocument({ ...state.document, objects: [
+    { ...platform, tilePaint: { ...platform.tilePaint, end: "gone" } }
+  ] }, catalog), /PNG prop/);
+  $("#undo").click();
+  assert.equal(state.document.objects.length, 0);
+  $("#redo").click();
+  assert.equal(state.document.objects.length, 1);
+  console.log(state.model + ": Tile Paint recipe, locks, preview, one object and collider, end resize and history passed.");
 }
 
 for (const model of [generic, towerProject]) {

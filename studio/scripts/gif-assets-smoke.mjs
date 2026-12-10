@@ -11,6 +11,7 @@ import { oneWingbeat } from "../../games/generic-grid-v1/src/flap-animation.js";
 import { exerciseHeat } from "./heat-field-smoke.mjs";
 import { exerciseCrownedRock } from "./crowned-rock-smoke.mjs";
 import { exerciseScrollingBackground } from "./scrolling-background-smoke.mjs";
+import { exerciseTilePaint } from "./tile-paint-smoke.mjs";
 import { exerciseSkyriders } from "./skyriders-workspace-smoke.mjs";
 import { exercisePlayerLives } from "./player-lives-smoke.mjs";
 
@@ -1720,7 +1721,9 @@ try {
     assert.match(evidence.floor1.name, /Astraeum Tower.*Floor 1/);
   }
   assert.deepEqual(await controls(), { ambient: true, sprites: false, idleDisabled: true, walkDisabled: true });
-  if (process.argv.includes("--skyriders-only")) {
+  if (process.argv.includes("--tile-paint-only")) {
+    await exerciseTilePaint({ origin, click, setValue, evaluate, waitFor, cdp, evidence });
+  } else if (process.argv.includes("--skyriders-only")) {
     await exerciseSkyriders({ click, setValue, evaluate, waitFor, evidence });
   } else if (process.argv.includes("--player-lives-only")) {
     await exercisePlayerLives({ origin, directory, click, setValue, selectFile, evaluate, cdp, waitFor, evidence });
@@ -1982,7 +1985,9 @@ try {
     await writeFile(process.env.STUDIO_GIF_EVIDENCE_FILE, JSON.stringify(evidence, null, 2));
   }
   console.log(JSON.stringify(evidence, null, 2));
-  console.log(process.argv.includes("--skyriders-only")
+  console.log(process.argv.includes("--tile-paint-only")
+    ? "Tile Paint drag, one placement, Undo/Redo, direct collider editing, retiling, save/reopen and ZIP pixels passed."
+    : process.argv.includes("--skyriders-only")
     ? "Skyriders shared workspace, copy protection, solo/pair preview and same-tab save/switch/reopen passed."
     : process.argv.includes("--player-lives-only")
     ? "Real-browser Starting lives 1/3/Infinite, native number arrows, independent Player 2, Save/reopen, restart and safe full-health respawn passed in both Play paths using disposable storage."

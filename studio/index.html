@@ -20,6 +20,7 @@
             <select id="editor-tool" disabled aria-describedby="tool-hint">
               <option value="select">Select</option>
               <option value="paint">Paint</option>
+              <option value="tile-paint">Tile Paint</option>
               <option value="fill">Rectangle Fill</option>
               <option id="editor-boundary-option" value="boundary">Boundary</option>
             </select>
@@ -244,6 +245,13 @@
             <canvas id="map-canvas" class="selecting" tabindex="0" aria-label="Floor 1 map editor" data-testid="map-canvas"></canvas>
             <div id="tool-settings" class="tool-settings" hidden>
               <p id="tool-hint" role="status"></p>
+              <fieldset id="tile-paint-options" hidden>
+                <legend>Tile Paint</legend>
+                <label><span id="tile-beginning-thumb"></span>Beginning<select id="tile-beginning"></select></label>
+                <label><span id="tile-middle-thumb"></span>Middle<select id="tile-middle"></select></label>
+                <label><span id="tile-end-thumb"></span>End<select id="tile-end"></select></label>
+                <output id="tile-paint-status" aria-live="polite"></output>
+              </fieldset>
               <fieldset id="paint-options" hidden>
                 <legend>Paint</legend>
                 <div id="paint-asset" role="status" aria-live="polite">
@@ -385,7 +393,8 @@
               <legend>PNG placement (this copy only)</legend>
               <label>Artwork width<input id="object-width" type="number" min="1" max="2048" step="1"></label>
               <label>Artwork height<input id="object-height" type="number" min="1" max="2048" step="1"></label>
-              <p>Resizing scales this copy and every attached collider together. Collision coordinates are measured from the artwork's top-left.</p>
+              <p id="png-resize-help">Resizing scales this copy and every attached collider together. Collision coordinates are measured from the artwork's top-left.</p>
+              <p id="tile-placement-help" hidden></p>
               <div id="png-collider-editor" hidden>
                 <div class="collider-edit-actions">
                   <button id="edit-colliders" class="button secondary" type="button" aria-pressed="false">Edit Colliders</button>

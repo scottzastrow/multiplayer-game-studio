@@ -1,3 +1,4 @@
+import { tileMedia } from "../../../studio/extensions/tile-package.mjs";
 import { createHash } from "node:crypto";
 import {
   TOWER_AMBIENT_COLOR, TOWER_PLAYER_LIGHT_OFFSET_Y, towerLightingSettings
@@ -271,7 +272,13 @@ function sectionMap(level, section, assetCatalog, importedAssets, media) {
     let mediaReference;
     let campaignAssetId = object.assetId;
     let sourceAssetId;
-    if (imported) {
+    if (object.tilePaint) {
+      const descriptor = tileMedia(object, importedAssets);
+      addMedia(media, descriptor);
+      campaignAssetId = "custom-art";
+      sourceAssetId = imported.asset_id;
+      mediaReference = { mediaId: descriptor.mediaId };
+    } else if (imported) {
       const mediaId = `imported-${imported.sha256.slice(0, 24)}`;
       addMedia(media, {
         mediaId,
@@ -303,7 +310,8 @@ function sectionMap(level, section, assetCatalog, importedAssets, media) {
       ...(asset.size ? { displaySize: { ...(object.size ?? asset.size) } } : {}),
       ...(asset.pivot && asset.size ? {
         displayOffset: {
-          x: (object.size ?? asset.size).width * (0.5 - asset.pivot.x / asset.size.width),
+          x: object.tilePaint ? object.size.width / 2 - Math.round(object.size.width * asset.pivot.x / asset.size.width)
+            : (object.size ?? asset.size).width * (0.5 - asset.pivot.x / asset.size.width),
           y: (object.size ?? asset.size).height * (0.5 - asset.pivot.y / asset.size.height)
         }
       } : {}),

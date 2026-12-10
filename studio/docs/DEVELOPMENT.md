@@ -3121,3 +3121,14 @@ same tab, inspector edits, a private copy, both preview rosters, draft
 protection, and switching back into the saved copy. Also run the
 Skyriders and Skyriders copies tests, `npm run studio:apply:test` and
 `npm run studio:build`. The local smoke test does not publish a game.
+
+### Tile Paint verification
+
+Run `node studio/scripts/gif-assets-smoke.mjs --tile-paint-only` using CHROME_PATH
+for the three-asset browser check. The editor test covers both game models,
+layer locks, incomplete selections, the two different pivots and history.
+The package test checks Tower's capacity and reuse of identical output.
+For Generic Grid, the browser check verifies the preview runtime pixels,
+a saved asymmetric collider and the PNG columns in a supported ZIP. A local
+two-player Engine check used that ZIP in a disposable account database.
+See the [Tile Paint guide](../README.md#tile-paint) for the editing steps.

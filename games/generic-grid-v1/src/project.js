@@ -1,3 +1,4 @@
+import { drawTilePaint, validateTilePaint } from "../../../studio/extensions/tile-paint.js";
 import { isProjectMapId } from "../../../studio/project-identity.js";
 import { HEAT_SETTINGS, validateHeatSettings } from "./heat.js";
 import { panoramaBounds } from "../../../studio/world-coordinates.js";
@@ -193,6 +194,7 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
   const terrain = new Set();
   for (const object of document.objects) {
     exact(object, ["id", "type", "assetId", "layer", "order", "transform", "collision",
+      ...(Object.hasOwn(object, "tilePaint") ? ["tilePaint"] : []),
       ...(Object.hasOwn(object, "size") ? ["size"] : []),
       ...(Object.hasOwn(object, "attachedColliders") ? ["attachedColliders"] : []),
       ...(Object.hasOwn(object, "scrollingBackground") ? ["scrollingBackground"] : []),
@@ -209,6 +211,7 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
         throw new TypeError("Heat Field width and height must be 1-2048 whole pixels.");
       }
     } else validatePlacementSize(object.size, asset);
+    validateTilePaint(object, assetCatalog);
     validateHeatSettings(object, asset, assetCatalog);
     validateScrollingBackground(object, asset);
     exact(object.transform, ["x", "y"], "Transform");
@@ -338,12 +341,13 @@ export function createFloorSection(document, assetCatalog = ASSET_CATALOG) {
   };
   return map;
 }
-export function drawAsset(context, artwork, assetId, transform, { alpha = 1, assetCatalog = ASSET_CATALOG, size, collision, heatField } = {}) {
+export function drawAsset(context, artwork, assetId, transform, { alpha = 1, assetCatalog = ASSET_CATALOG, size, collision, heatField, tilePaint } = {}) {
   const asset = assetCatalog[assetId];
-  const bounds = objectBounds({ assetId, transform, size, collision }, assetCatalog);
+  const bounds = objectBounds({ assetId, transform, size, collision, tilePaint }, assetCatalog);
   context.save();
   context.globalAlpha = alpha;
-  if (asset.imported || (asset.heatFieldTool && heatField?.sourceAssetId)) {
+  if (tilePaint) drawTilePaint(context, artwork.imported, tilePaint, bounds);
+  else if (asset.imported || (asset.heatFieldTool && heatField?.sourceAssetId)) {
     const image = artwork.imported[asset.heatFieldTool ? heatField.sourceAssetId : assetId];
     context.drawImage(image, 0, 0, image.naturalWidth, image.naturalHeight,
       bounds.x, bounds.y, bounds.width, bounds.height);
@@ -388,7 +392,7 @@ export function drawDesign(context, artwork, document, {
       if (heatScene?.drawObject(context, object, document, heatSeconds)) continue;
       drawAsset(context, artwork, object.assetId, object.transform, {
         alpha: object.type === "collision" ? 0.5 : 1, assetCatalog, size: object.size,
-        collision: object.collision, heatField: object.heatField
+        collision: object.collision, heatField: object.heatField, tilePaint: object.tilePaint
       });
     }
     if (scrollingBackground) context.restore();

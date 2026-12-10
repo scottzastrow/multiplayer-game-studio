@@ -1,3 +1,4 @@
+import { drawTilePaint } from "./tile-paint.js";
 import { openVisualMaster } from "./panorama-visual.js";
 export const MAX_HEAT_PIXELS = 16 * 1024 * 1024;
 
@@ -44,10 +45,17 @@ export async function decodeHeatArtwork(image, format, maxPixels = MAX_HEAT_PIXE
 }
 
 export async function prepareHeatArtwork(sections, assetCatalog, artwork) {
+  const platforms = new Map();
   const ids = new Set();
   const scrollingIds = new Set();
   for (const { document } of sections) {
     for (const object of document.objects) {
+      if (object.tilePaint) {
+        if (object.heatField || object.heatBackground || object.heatReceiver) {
+          platforms.set(`${document.id}/${object.id}`, object);
+        }
+        continue;
+      }
       if (object.heatField?.sourceAssetId) ids.add(object.heatField.sourceAssetId);
       if (object.heatBackground || object.heatReceiver) ids.add(object.assetId);
       if (object.scrollingBackground) {
@@ -66,6 +74,18 @@ export async function prepareHeatArtwork(sections, assetCatalog, artwork) {
     pixels += animation.frames.reduce((sum, frame) => sum + frame.width * frame.height, 0);
     if (pixels > MAX_HEAT_PIXELS * 2) throw new Error("This level exceeds the 32-million decoded Heat Field pixel budget.");
     heat[id] = animation;
+  }
+  for (const [key, object] of platforms) {
+    const { width, height } = object.size;
+    pixels += width * height;
+    if (pixels > MAX_HEAT_PIXELS * 2) throw new Error("This level exceeds the 32-million decoded Heat Field pixel budget.");
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    drawTilePaint(context, artwork.imported, object.tilePaint, { x: 0, y: 0, width, height });
+    heat[key] = { frames: [{ width, height, duration: 1, canvas,
+      pixels: context.getImageData(0, 0, width, height).data }], repeatCount: 0 };
   }
   return { ...artwork, heat };
 }

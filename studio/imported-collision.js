@@ -61,6 +61,9 @@ export function importedBounds(object, asset) {
       y: object.transform.y + object.collision.y };
   }
   const size = object.size ?? asset.size;
+  if (object.tilePaint) return { ...size,
+    x: object.transform.x - Math.round(asset.pivot.x * size.width / asset.size.width),
+    y: object.transform.y - Math.round(asset.pivot.y * size.height / asset.size.height) };
   return { x: object.transform.x - asset.pivot.x * size.width / asset.size.width,
     y: object.transform.y - asset.pivot.y * size.height / asset.size.height, ...size };
 }

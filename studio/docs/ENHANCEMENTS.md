@@ -762,3 +762,25 @@ The editor presents only operations the arena format can save and replay.
 The default level editor and Skyriders share project selection, layer
 controls, and palette preferences. See the developer guide for the
 disposable workspace test. No change to the Engine package format.
+
+## Three-piece Tile Paint
+
+Generic Grid and Astraeum Tower share the Tile Paint planner and renderer in
+`studio/extensions/tile-paint.js`. The placement holds three prop IDs in
+`tilePaint`, the middle as its existing `assetId`, authored size and normal
+placement collision. Studio can restore the recipe, undo a stroke, resize by
+either end, and reuse the collider editor. Skyriders keeps its own native
+ledge representation. Density Paint and proportional PNG placement are unchanged.
+
+The server verifies the three project PNGs against their saved hashes and
+combines them in memory in `tile-package.mjs` for supported game exports.
+Output uses ordinary custom artwork, the existing credits map and rectangle
+contract from kit 0.6.0 (0a721fbe79d9). The ZIP is for Play. Editing the
+recipe requires the Studio source project. No Engine API promotion is needed.
+
+Source baseline 0904b72 on 9097c72. Run `npm run studio:apply:test`,
+`npm run studio:game-package:test` and
+`node studio/scripts/gif-assets-smoke.mjs --tile-paint-only` with CHROME_PATH.
+The browser check uses generated artwork and disposable storage. Set
+STUDIO_TILE_TEST_ZIP to a new path to preserve the fixture ZIP for a separate
+Engine import test. Browser success alone does not verify hosted deployment.
