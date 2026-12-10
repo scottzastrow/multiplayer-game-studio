@@ -42,6 +42,9 @@ const load = async (account, extra) => (await invoke(account, "load", null, extr
 for (const invalid of [" ", "x".repeat(2001), "sk-" + "x".repeat(33)]) {
   assert.equal((await invoke("a","ask",invalid)).status, 400);
 }
+const initial = await load("a");
+assert.equal(initial.used, 0);
+assert.deepEqual(initial.messages, []);
 assert.equal(calls, 0);
 const first = await invoke("a","ask","How do Layers work?", {
   account: "b", context: { editor: "generic-grid-v1", terrainLocked: true, filename: "PRIVATE" }

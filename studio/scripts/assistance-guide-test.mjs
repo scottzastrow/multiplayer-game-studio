@@ -71,6 +71,11 @@ for (const q of ["How do I stop damage on the ice?", "How can I make the ice dam
                  "Can I heat a blue GIF?", "Why is my unlocked floor still stuck?", "How can I lock my floor?", "How can I make blue ice harmless?", "How do I restore deleted terrain?"]) {
   assert.equal(prepareGuide(q,grid).check,undefined,q);
 }
+const tabs = readFileSync(new URL("../src/assistance.html",import.meta.url),"utf8");
+assert.match(tabs, /id="ai-tab"[^>]*aria-selected="true"/);
+assert.match(tabs, /id="inspector-tab"[^>]*aria-selected="false"/);
+assert.match(prepareGuide("Where is Inspector in AI Assistance?",grid).instructions, /Select Inspector beside it/);
+console.log("AI Assistance default tab and Inspector guidance passed.");
 const sharing = prepareGuide("How can I copy my prompt with the answer?",grid);
 assert.ok(sharing.topics.includes("support"));
 assert.match(sharing.instructions,/Copy and Download TXT under a reply include your prompt and that answer/);

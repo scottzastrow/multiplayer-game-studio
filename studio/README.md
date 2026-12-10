@@ -42,7 +42,9 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 
 ## AI Assistance
 
-In the signed-in web editor, choose **AI Assistance** beside **Inspector**.
+The signed-in web editor opens **AI Assistance** by default. Select **Inspector**
+beside it to edit objects. Opening the tab loads your saved conversation and
+Daily Usage without spending a prompt.
 Try “Why is my floor locked?” or “Can I export this level with heat?”
 The assistant gives directions and suggests workarounds. It has no editing,
 code execution or publishing tools. Check advice against the controls in your game.
