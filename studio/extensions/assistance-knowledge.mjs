@@ -25,7 +25,7 @@ export const features = {
   heat: {
     editors: grid, match: /\b(?:heat\w*|burn\w*|hot|ice|icy|lava|spikes?|hurt\w*|damag\w*|danger\w*|hazard\w*|harm\w*|dps|poison\w*|uniform|electri\w*|los\w* (?:health|hp))\b/i,
     where: "Select an imported PNG or GIF placement > Inspector > Attach Heat Field > Heat mode",
-    steps: "For damage independent of appearance choose Uniform. Set Peak damage per second above zero. Edit Heat Area resizes with orange handles independently of the collider. Align a narrow strip with the top surface to limit side contact.",
+    steps: "Drop a Heat Field on the artwork to open Inspector at the heat settings. For damage independent of appearance choose Uniform. Set Peak damage per second above zero. Edit Heat Area resizes with orange handles independently of the collider. Align a narrow strip with the top surface to limit side contact.",
     combines: "Keep the PNG solid. Uniform requires no recoloring, additional image or background. Color Based samples warm pixels (yellow strongest, then orange and red). Blue, gray and transparent pixels give zero in that mode.",
     limit: "Uniform applies full continuous damage throughout the area, including transparent pixels and any touching sides. It is not a one-time landing trigger. A standalone Game Assets > Heat Field with Uniform and no source is invisible. A standalone Color Based field needs Source artwork.",
     engine: "Generic Grid Studio Play only. Heat and health settings block Engine ZIP export."
@@ -111,8 +111,8 @@ export const features = {
     engine: "Multiple sections in Generic Grid prevent Engine export."
   },
   support: {
-    editors: all, match: /\b(?:error|fail\w*|save\w*|broken|invalid|stuck|start\w*|undo|help|assistance|thread|txt|quota|clipboard|copy my (?:prompt|question))\b/i,
-    where: "Save Level, Play and AI Assistance. Hosted Studio opens AI Assistance by default. Select Inspector beside it to edit objects. Opening the tab uses no prompts.",
+    editors: all, match: /\b(?:error|fail\w*|save\w*|broken|invalid|stuck|start\w*|undo|help|assistance|inspector|thread|txt|quota|clipboard|copy my (?:prompt|question))\b/i,
+    where: "Save Level, Play and AI Assistance. Hosted Studio opens AI Assistance by default. Selecting or placing an object opens Inspector. Select Inspector beside it for manual access. Return to AI Assistance to resume your draft. Opening a tab uses no prompts.",
     steps: "Preserve unsaved edits on an error. Ask for the specific warning without secrets. Check missing or blocked starts and collision boxes when Play fails. Never recommend reloading an unsaved draft.",
     combines: "Copy and Download TXT under a reply include your prompt and that answer. Thread TXT downloads all saved exchanges in order. Include editor context is optional.",
     limit: "AI provides guidance only. One active request per account, 100 prompts per account and 1,000 shared per day. Daily Usage shows personal usage. Green through 90%, yellow above 90%, red at full. Limits reset at midnight UTC. Failed or stopped attempts can count.",

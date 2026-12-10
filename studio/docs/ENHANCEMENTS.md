@@ -839,3 +839,11 @@ Hosted Studio `feat/ai-default-tab` over `9e391c0`, kit 0.6.0 at `0a721fbe79d9`.
 The shared sidebar opens the current game's conversation on page load.
 Inspector remains available in the same tab bar. No Engine or local Vite
 change. Run `npm run studio:assistance:test` for startup checks.
+
+### Automatic Inspector switching
+
+Hosted Studio `feat/contextual-inspector` over `3bc43fd`, kit 0.6.0 at
+`0a721fbe79d9`. Both editors use the existing sidebar to reveal object
+settings after selection or placement. The Heat Field action reveals heat
+controls even when the receiving object stays selected. The default tab,
+chat history, game data and Engine APIs are unchanged.

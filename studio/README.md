@@ -42,9 +42,9 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 
 ## AI Assistance
 
-The signed-in web editor opens **AI Assistance** by default. Select **Inspector**
-beside it to edit objects. Opening the tab loads your saved conversation and
-Daily Usage without spending a prompt.
+The signed-in web editor opens **AI Assistance** by default. Selecting or placing
+an object opens **Inspector**. Choose **AI Assistance** again to return to your
+conversation and draft. Opening either tab costs no prompts.
 Try “Why is my floor locked?” or “Can I export this level with heat?”
 The assistant gives directions and suggests workarounds. It has no editing,
 code execution or publishing tools. Check advice against the controls in your game.
@@ -269,7 +269,10 @@ files and credits.
 ## Generic Grid Heat Fields
 
 Drop a Heat Field onto a PNG/GIF placement to reuse the covered artwork, or
-use **Attach Heat Field** in the Inspector. Resize with the heat handles.
+use **Attach Heat Field** in the Inspector. Online Studio opens Inspector at
+the heat settings when you drop a field, even on an already selected object.
+Choose **Heat mode** and **Peak damage per second** and resize with the orange
+handles.
 A solid PNG keeps its collider. Choose **Color Based** for the warm pixel
 rules below or **Uniform** for full damage across the field regardless of
 color. Configured background contact heat still applies in either mode.

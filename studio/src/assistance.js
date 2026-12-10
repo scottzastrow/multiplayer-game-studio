@@ -79,6 +79,18 @@ export function mountAssistance(getContext) {
     if (index && !loaded && !busy) request("load");
     else if (index) refreshUsage();
   }
+  function showInspector(targetId) {
+    if (!pane.hidden) {
+      showTab(0);
+      sidebar.scrollTop = 0;
+    }
+    // Scroll only this panel. Keep the canvas, keyboard focus and chat draft intact.
+    const target = targetId && $(targetId);
+    if (target && inspector.contains(target) && target.getClientRects().length) {
+      const header = tabs[0].parentElement;
+      sidebar.scrollTop += target.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 8;
+    }
+  }
   tabs.forEach((tab,i) => {
     tab.onclick = () => showTab(i);
     tab.onkeydown = e => {
@@ -265,7 +277,7 @@ export function mountAssistance(getContext) {
     }
   };
   pane.onkeyup = e => e.stopPropagation();
-  return { switchProject(next) {
+  function switchProject(next) {
     if (project === next) return;
     if (project) drafts.set(project, question.value);
     busy?.controller.abort();
@@ -281,5 +293,6 @@ export function mountAssistance(getContext) {
     render();
     // Use the template default on startup and the user's selection on later switches.
     showTab(tabs.findIndex(tab => tab.getAttribute("aria-selected") === "true"));
-  } };
+  }
+  return { switchProject, showInspector };
 }

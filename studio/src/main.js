@@ -1068,6 +1068,7 @@ function updateHierarchy() {
           else setSelection([object.id], object.id);
           revealSelection(object.id);
           refreshChrome();
+          inspectSelection();
         });
         fragment.append(item);
       }
@@ -1278,6 +1279,7 @@ function startHeatEdit(object) {
   state.selectedColliderId = null;
   state.heatEditMode = !ASSET_CATALOG[object.assetId].heatFieldTool;
   refreshChrome();
+  if (state.pointerMode !== "heat-edit") inspectSelection("heat-attach-control");
   render();
   setStatus(state.heatEditMode
     ? "Heat attached to " + ASSET_CATALOG[object.assetId].label + ". Drag the orange handles to resize heat. Esc finishes editing."
@@ -1697,11 +1699,24 @@ function revealSelection(id = state.selectedId) {
   }
 }
 
+// Only explicit editing actions should leave the AI tab. A redraw or restoring
+// a saved selection during navigation must never change the active tab.
+function inspectSelection(targetId) {
+  if (!assistance || !state.selectedIds.size) return;
+  if (state.selectedIds.size > 1) return assistance.showInspector();
+  const object = selectedObject();
+  if (object.scrollingBackground) targetId = "scrolling-background-control";
+  else if (ASSET_CATALOG[object.assetId].heatFieldTool) targetId = "heat-inspector";
+  else if (isUnresolvedCollision(object)) targetId = "unresolved-panel";
+  assistance.showInspector(targetId);
+}
+
 function selectObject(id, { reveal = false } = {}) {
   setSelection(id ? [id] : [], id);
   if (reveal) revealSelection(id);
   canvas.focus();
   refreshChrome();
+  inspectSelection();
 }
 
 function setTool(tool) {
@@ -2313,6 +2328,7 @@ function placeFromPreview(preview) {
   if (asset.heatFieldTool) return startHeatEdit(object);
   setSelection([object.id], object.id);
   refreshChrome();
+  inspectSelection();
   const note = asset.play === "editor-only" ? " Editor only — no gameplay yet." :
     asset.play === "partial" ? ` ${asset.playNote}` : "";
   setStatus(`Placed ${asset.label} (${object.id}) at ${object.transform.x}, ${object.transform.y}.${note}`);
@@ -2440,6 +2456,7 @@ function nudgeSelected(dx, dy) {
   if (!objects.length) return;
   const step = objects.some(object => ASSET_CATALOG[object.assetId].snap.forced) ? CELL : NUDGE_PX;
   if (moveSelectionBy(dx * step, dy * step)) {
+    inspectSelection();
     setStatus(`Nudged ${objects.length} selected object${objects.length === 1 ? "" : "s"} by ${step} world pixels.`);
   }
 }
@@ -2529,6 +2546,7 @@ function duplicateSelection() {
     commitDocument(next);
     setSelection(copies.map(object => object.id));
     refreshChrome();
+    inspectSelection();
     setStatus(`Duplicated ${copies.length} object${copies.length === 1 ? "" : "s"} with new IDs. Undo with Ctrl+Z.`);
   } catch (error) {
     setStatus(`Duplicate rejected: ${error.message} No objects were duplicated.`, true);
@@ -2772,6 +2790,7 @@ function pointerDown(event) {
       setSelection([]);
       state.inspectedDecoration = { sectionId: state.activeSectionId };
       refreshChrome();
+      assistance?.showInspector();
       setStatus("Decorative door: generated artwork, not an authored object or level exit. Select a stairs rune for exit settings.");
       return;
     }
@@ -2793,6 +2812,7 @@ function pointerDown(event) {
   if (event.shiftKey && state.selectedIds.has(object.id)) {
     toggleSelection(object.id);
     refreshChrome();
+    inspectSelection();
     return;
   }
   if (event.shiftKey) {
@@ -3127,11 +3147,21 @@ function pointerUp(event) {
       !state.pointerStart.moved && !state.pointerStart.baseSelection.length) {
     setSelection([]);
   }
-  const marqueeError = state.pointerStart?.error;
+  // The sidebar changes the canvas width. Finish hit testing and the entire
+  // drag in the original viewport before switching tabs.
+  const gesture = state.pointerMode;
+  const marqueeSelection = gesture === "marquee" && state.pointerStart.moved;
+  const gestureError = state.pointerStart?.error;
   state.pointerMode = null;
   state.pointerStart = null;
-  if (marqueeError) setStatus(marqueeError, true);
+  if (gestureError) setStatus(gestureError, true);
   refreshChrome();
+  if (!gestureError) {
+    if (gesture === "heat-edit") inspectSelection("heat-attach-control");
+    else if (gesture === "collider-edit") inspectSelection("png-collider-editor");
+    else if (gesture === "png-resize") inspectSelection("png-placement-fields");
+    else if (gesture === "move" || marqueeSelection) inspectSelection();
+  }
   render();
 }
 
@@ -3241,6 +3271,7 @@ function finishTilePaint() {
     const object = { ...createDesignObject(nextObjectId("tile-platform"), recipe.middle, plan.transform, order), ...plan };
     commitDocument({ ...before, objects: [...before.objects, object] });
     setSelection([object.id], object.id);
+    inspectSelection();
     setStatus("Painted one platform. Press Esc to select, then click the red box to edit its collider.");
   } catch (error) { setStatus(error.message, true); }
 }
@@ -4296,6 +4327,7 @@ function configureEvents() {
       event.preventDefault();
       setSelection(state.document.objects.filter(o => !o.scrollingBackground && isSelectable(o)).map(object => object.id));
       refreshChrome();
+      inspectSelection();
       setStatus(`Selected ${state.selectedIds.size} objects on visible, unlocked layers.`);
       return;
     }
@@ -4405,7 +4437,7 @@ function configureEvents() {
       if (!isSelectable(bg)) return setStatus("Show and unlock the background layer to edit it.", true);
       setTool("select");
       selectObject(bg.id);
-      $("#scrolling-background").scrollIntoView({ block: "nearest" });
+      if (!assistance) $("#scrolling-background").scrollIntoView({ block: "nearest" });
     }
   });
   canvas.addEventListener("pointermove", event => {
@@ -5962,7 +5994,7 @@ async function openStudio() {
   configurePaletteView();
   applyPaletteView($("#asset-list"), state.paletteView);
   $("#open-game").disabled = $("#new-game").disabled = false;
-  await workspace.init();
+  await workspace.init(targetId => assistance?.showInspector(targetId));
 }
 
 let assistance;
