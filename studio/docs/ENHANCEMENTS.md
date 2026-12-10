@@ -825,3 +825,10 @@ Studio-only change on `feat/ai-daily-usage` over `ea8ff3b`, kit 0.6.0 at
 `0a721fbe79d9`. An accessible progress bar shows personal usage across games.
 Shared exhaustion has a separate message. Existing daily counts, saved threads
 and game data require no migration. See `npm run studio:assistance:test`.
+
+### Copy a prompt with its reply
+
+Studio `fix/ai-copy-prompt` over `d0fe0c6`, kit 0.6.0 at `0a721fbe79d9`.
+The existing saved messages provide both parts of each exchange. Copy and
+Download TXT work locally without another prompt or a data migration.
+Run `npm run studio:assistance:test` for formatting and guidance checks.
