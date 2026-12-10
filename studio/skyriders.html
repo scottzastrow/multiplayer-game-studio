@@ -2,120 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Astraeum Skyriders · Web Studio</title>
-  <link rel="stylesheet" href="./src/skyriders-editor.css">
+  <title>Opening Skyriders in Web Studio</title>
 </head>
 <body>
-  <header>
-    <div class="brand"><img id="gem" alt=""><div><small><a href="./">Web Studio</a> / Arena editor</small><h1>Astraeum Skyriders</h1></div></div>
-    <div class="tools">
-      <span id="status" role="status">Loading…</span>
-      <button id="save" disabled>Save</button>
-      <button id="copy" disabled>Save a copy</button>
-      <label class="version">Version <input id="version" value="1.0.0" maxlength="20" spellcheck="false"></label>
-      <button id="export" disabled>Export ZIP</button>
-      <button id="publish" disabled hidden>Publish to Engine</button>
-    </div>
-  </header>
-  <div class="library">
-    <label>Project <select id="project" disabled aria-label="Choose project"></select></label>
-    <span id="identity"></span>
-    <span role="status" id="notice"></span>
-  </div>
-  <dialog id="copy-dialog" aria-labelledby="copy-title">
-    <form id="copy-form">
-      <h2 id="copy-title">Save a private copy</h2>
-      <p>Keep the current arena and its rules. Your copy gets its own game ID and a short code in its lobby name.</p>
-      <label>Game name<input required id="copy-name" maxlength="46" placeholder="My Skyriders arena"></label>
-      <label>Public remix credit (optional)<input id="credit" maxlength="45"></label>
-      <p>Anh Nguyen keeps the original game and artwork credits. Anyone in the Engine lobby can see the game name and credits once you publish.</p>
-      <div class="tools"><button type="button" id="cancel-copy">Cancel</button><button class="primary" type="submit">Create copy</button></div>
-    </form>
-  </dialog>
-  <main>
-    <section class="workspace">
-      <div class="bar">
-        <div class="tools">
-          <button id="undo" disabled title="Undo (Ctrl+Z)">Undo</button>
-          <button id="redo" disabled title="Redo (Ctrl+Y)">Redo</button>
-          <button id="add" disabled>+ Ledge</button>
-        </div>
-        <div class="tools">
-          <select id="count" aria-label="Preview riders"><option value="1">Solo</option><option value="2">Two riders</option></select>
-          <button id="pause" hidden>Pause</button>
-          <button id="play" class="primary" disabled>Play</button>
-        </div>
-      </div>
-      <div class="stage"><canvas tabindex="0" width="960" height="540" aria-label="Dragon arena. Select a ledge or rider to edit its location."></canvas></div>
-      <div class="caption"><span id="hint"></span><span>960 × 540</span></div>
-      <p id="request-error" role="alert"></p>
-      <p id="error" role="alert"></p>
-      <div class="guide">
-        <div><strong class="aries">P1 &nbsp; Aries</strong> <kbd>A</kbd> <kbd>D</kbd> move &nbsp; <kbd>W</kbd> or <kbd>Space</kbd> flap</div>
-        <div><strong class="leo">P2 &nbsp; Leo</strong> <kbd>Left</kbd> <kbd>Right</kbd> move &nbsp; <kbd>Up</kbd> flap</div>
-      </div>
-      <fieldset disabled id="artwork">
-        <legend>Game assets <span>16 PNGs</span></legend>
-        <div id="gallery"></div>
-        <div class="tools">
-          <div id="asset-info"></div>
-          <a id="download">Download PNG</a>
-          <button id="replace">Replace PNG</button>
-          <button id="reset-art" disabled>Restore</button>
-        </div>
-      </fieldset>
-      <p class="byline">Original game and artwork by Anh Nguyen &nbsp; · &nbsp; SEIS 606</p>
-      <dialog id="art-dialog" aria-labelledby="replace-title">
-        <form id="art-form">
-          <h2 id="replace-title">Replace artwork</h2>
-          <p id="dimensions"></p>
-          <label>Image file<input id="art-file" type="file" accept="image/png" required></label>
-          <label>Artist credit<input id="art-author" required maxlength="64"></label>
-          <p>Use artwork you can share. Changes apply to this project. Keep the combined replacement images under 4 MB.</p>
-          <p role="alert" id="art-error"></p>
-          <div class="tools"><button type="button" id="cancel-art">Cancel</button><button class="primary" type="submit">Use PNG</button></div>
-        </form>
-      </dialog>
-    </section>
-    <aside>
-      <fieldset disabled id="inspector">
-        <legend>Levels <span>1 of 1</span></legend>
-        <label>Level name<input id="levelName" maxlength="48" required></label>
-        <label>Selected object<select id="object"></select></label>
-        <div class="pair">
-          <label>X <input type="number" id="x" min="0" max="960"></label>
-          <label id="yLabel"><span>Y</span> <input type="number" id="y" min="0" max="500"></label>
-        </div>
-        <div id="platform">
-          <div class="pair">
-            <label>Width <input type="number" id="w" min="40" max="960"></label>
-            <label>Height <input type="number" id="h" min="8" max="64"></label>
-          </div>
-          <div class="row"><label><input type="checkbox" id="portal"> Rune portal</label>
-            <label>Candles <input type="number" id="candles" min="0" max="4"></label></div>
-          <button id="remove">Remove ledge</button>
-        </div>
-        <p id="note">Ledge coordinates use the upper left corner.</p>
-      </fieldset>
-      <fieldset disabled id="rules">
-        <legend>Player Settings</legend>
-        <label>Forward Speed <output id="speed-value">100%</output>
-          <input id="forwardSpeed" type="range" min="25" max="200" step="1" value="100">
-        </label>
-        <div class="pair">
-          <label>Lives per rider <input type="number" id="lives" min="1" max="9"></label>
-          <label>Enemy cap <input type="number" id="waveCap" min="1" max="9"></label>
-          <label>Gravity <input type="number" id="gravity" min="0.05" max="0.6" step="0.01"></label>
-          <label>Flap power <input type="number" id="flapPower" min="1" max="8" step="0.1"></label>
-          <label>Respawn (s) <input type="number" id="respawnTicks" min="0.1" max="10" step="0.1"></label>
-          <label>Shield (s) <input type="number" id="shieldTicks" min="0" max="10" step="0.1"></label>
-        </div>
-        <button id="restore">Restore original arena</button>
-      </fieldset>
-      <p class="tip">Ride higher to win a clash. Catch a crystal before it lands for an extra 250 points.</p>
-    </aside>
-  </main>
-  <script type="module" src="./src/skyriders-editor.js"></script>
+  <a href="./?skyriders=sample">Open Skyriders in Web Studio</a>
+  <script type="module">
+    // Keep bookmarks to copies created before the shared workspace.
+    const target = new URL("./", location.href);
+    target.searchParams.set("skyriders", new URL(location.href).searchParams.get("id") || "sample");
+    location.replace(target);
+  </script>
 </body>
 </html>

@@ -752,3 +752,13 @@ repair saved starts, fill terrain, or change boundaries to make tests pass.
 
 Execution evidence and the single browser-startup blocker are recorded in
 `DEVELOPMENT.md`, Section 5. T042 remains open; no publication is implied.
+
+### Skyriders in the main workspace
+
+**Game-specific.** Skyriders supplies a single fixed-size arena to the shared
+Studio interface. Ledges use their own playable rectangles, candles and
+runes remain ledge attachments, and each PNG replaces an existing art slot.
+The editor presents only operations the arena format can save and replay.
+The default level editor and Skyriders share project selection, layer
+controls, and palette preferences. See the developer guide for the
+disposable workspace test. No change to the Engine package format.
