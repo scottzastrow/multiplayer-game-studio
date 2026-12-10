@@ -27,6 +27,16 @@ function crc32(bytes) {
 }
 
 export function pngDimensions(bytes) {
+  return parsePng(bytes, false);
+}
+
+// The package renderer needs the same bounded, CRC-checked passes as import.
+export function pngRasterData(bytes) {
+  return parsePng(bytes, true);
+}
+
+function parsePng(bytes, raster) {
+  let palette, transparency;
   if (!Buffer.isBuffer(bytes) || bytes.length < 45 || bytes.length > MAX_IMAGE_BYTES ||
       !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
     throw new TypeError("Image must be a valid PNG no larger than 4 MB.");
@@ -62,7 +72,9 @@ export function pngDimensions(bytes) {
         throw new TypeError("PNG dimensions or color format are unsupported.");
       }
     }
+    if (type === "tRNS") transparency = body.subarray(4);
     if (type === "PLTE") {
+      palette = body.subarray(4);
       const entries = length / 3;
       if (sawPalette || sawData || colorType === 0 || colorType === 4 ||
           length < 3 || length > 768 || length % 3 !== 0 ||
@@ -103,7 +115,7 @@ export function pngDimensions(bytes) {
     if (!passWidth || !passHeight) continue;
     const rowBytes = Math.ceil(passWidth * bitsPerPixel / 8);
     expectedInflatedLength += (rowBytes + 1) * passHeight;
-    rows.push({ rowBytes, passHeight });
+    rows.push({ rowBytes, passWidth, passHeight, startX, startY, stepX, stepY });
   }
   try {
     const inflated = inflateSync(Buffer.concat(imageData), { maxOutputLength: expectedInflatedLength });
@@ -115,6 +127,7 @@ export function pngDimensions(bytes) {
         rowOffset += rowBytes + 1;
       }
     }
+    if (raster) return { width, height, rows, inflated, bitDepth, colorType, channels, palette, transparency };
   } catch {
     throw new TypeError("PNG compressed image data is invalid or exceeds its declared dimensions.");
   }

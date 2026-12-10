@@ -3102,3 +3102,33 @@ without the specified evidence.
   limitations and promotion status in `ENHANCEMENTS.md`. Leave **T042 open**;
   no commit, push, deployment, service restart or kit rebuild is implied by
   documentation or checklist completion.
+
+### Shared workspace for Astraeum Skyriders
+
+Based on Studio 9097c72 and kit 0.6.0 (0a721fbe79d9). The main entry owns
+project navigation, draft protection, the standard shell, and palette
+preferences. The Skyriders controller supplies game fields and tools inside
+that shell. Both controllers use the layer controls in `src/layers.js`.
+Legacy links forward the copy ID to the shared entry. Game data continues
+to use the account-scoped Skyriders workspace API, validation and versioned
+export. The module, painter, and kit's public `createLocalGame` remain the
+preview path. This change requires no new Engine API or data migration.
+
+For a disposable Chrome check, run
+`node studio/scripts/gif-assets-smoke.mjs --skyriders-only` with
+`CHROME_PATH` set to the browser executable. It exercises Open Game in the
+same tab, inspector edits, a private copy, both preview rosters, draft
+protection, and switching back into the saved copy. Also run the
+Skyriders and Skyriders copies tests, `npm run studio:apply:test` and
+`npm run studio:build`. The local smoke test does not publish a game.
+
+### Tile Paint verification
+
+Run `node studio/scripts/gif-assets-smoke.mjs --tile-paint-only` using CHROME_PATH
+for the three-asset browser check. The editor test covers both game models,
+layer locks, incomplete selections, the two different pivots and history.
+The package test checks Tower's capacity and reuse of identical output.
+For Generic Grid, the browser check verifies the preview runtime pixels,
+a saved asymmetric collider and the PNG columns in a supported ZIP. A local
+two-player Engine check used that ZIP in a disposable account database.
+See the [Tile Paint guide](../README.md#tile-paint) for the editing steps.

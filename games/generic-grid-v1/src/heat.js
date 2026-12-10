@@ -73,7 +73,7 @@ export function createGenericHeat(sections, catalog, artwork,
     return value;
   };
   const fields = entries.filter(entry => entry.object.heatField).map(entry => ({
-    ...entry, animation: animation(entry.object.heatField.sourceAssetId),
+    ...entry, animation: animation(entry.object.tilePaint ? entry.id : entry.object.heatField.sourceAssetId),
     peak: entry.object.heatField.peakDamagePerSecond
   }));
   const receivers = entries.filter(entry => entry.object.heatReceiver).map(entry => {
@@ -83,7 +83,7 @@ export function createGenericHeat(sections, catalog, artwork,
     if (!background?.object.heatBackground) {
       throw new Error(`Choose an active heat background for ${entry.object.id} before Play.`);
     }
-    return { ...entry, background, animation: animation(background.object.assetId),
+    return { ...entry, background, animation: animation(background.object.tilePaint ? background.id : background.object.assetId),
       peak: entry.object.heatReceiver.peakDamagePerSecond };
   });
   const targets = entries.filter(entry => entry.object.health && entry.object.type !== "spawn").map(entry => ({
@@ -149,7 +149,7 @@ export function createGenericHeat(sections, catalog, artwork,
     drawObject(context, object, design, time) {
       const entry = byId.get(key(design.id, object.id));
       const receiver = receivers.find(candidate => candidate.id === entry.id);
-      const sourceId = object.heatField?.sourceAssetId ?? object.assetId;
+      const sourceId = object.tilePaint ? entry.id : object.heatField?.sourceAssetId ?? object.assetId;
       const source = artwork?.heat?.[sourceId];
       if (!source) return false;
       const sourceIndex = heatFrame(source, time).index;

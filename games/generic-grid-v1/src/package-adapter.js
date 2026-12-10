@@ -1,3 +1,4 @@
+import { tileMedia } from "../../../studio/extensions/tile-package.mjs";
 import { deflateSync, crc32 } from "node:zlib";
 import { boundaryCollisionRectangles } from "../../../studio/playable-boundaries.js";
 import { collisionRect, MODEL, objectBounds, validateFloorDocument } from "./project.js";
@@ -131,6 +132,11 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
   };
   const mediaFor = object => {
     const asset = assetCatalog[object.assetId];
+    if (object.tilePaint) {
+      const descriptor = tileMedia(object, imported);
+      media.set(descriptor.mediaId, descriptor);
+      return descriptor.mediaId;
+    }
     if (asset.imported) {
       const row = imported.get(object.assetId);
       if (!row) fail(`Object ${object.id} references missing imported artwork ${object.assetId}.`);

@@ -1,3 +1,5 @@
+import { TILE_SLOTS, planTilePaint, resizeTilePaint, tileParts } from "../extensions/tile-paint.js";
+import { renderLayers } from "./layers.js";
 import { studioFetch } from "./studio-fetch.js";
 import { createLocalGame, mountLocalPreview } from "@multiplayer-game/local-preview";
 import { ARTWORK_CREDIT } from "../../games/astraeum-tower/src/catalog.js";
@@ -164,6 +166,7 @@ const state = {
   fillSettings: { gapX: 0, gapY: 0, overlap: "skip", borderAssetId: null, collision: false },
   tool: "select",
   placeAssetId: null,
+  tileRecipe: {},
   paintBrushSize: 1,
   paintDensity: 100,
   paintSpacing: 0,
@@ -849,7 +852,7 @@ function refreshChrome({ structure = true } = {}) {
   for (const id of ["save", "play", "open-game", "new-game", "import-assets"]) {
     $(`#${id}`).disabled ||= state.levelBusy || state.switching;
   }
-  $("#delete-asset").disabled = $("#import-assets").disabled || state.tool === "select" ||
+  $("#delete-asset").disabled = $("#import-assets").disabled || ["select", "tile-paint"].includes(state.tool) ||
     !ASSET_CATALOG[state.placeAssetId]?.importedInfo;
   const levelDisabled = !loaded || isPlaying() || state.saving || state.switching || state.creating || state.levelBusy || pendingGesture;
   $(".workspace").inert = state.switching || state.creating || state.levelBusy;
@@ -874,6 +877,8 @@ function refreshChrome({ structure = true } = {}) {
   canvas.dataset.tool = state.tool;
   $("#editor-tool").disabled = levelDisabled;
   $("#tool-settings").hidden = state.tool === "select";
+  $("#tile-paint-options").hidden = state.tool !== "tile-paint";
+  if (state.tool === "tile-paint") refreshTilePaint(levelDisabled || Boolean(state.pointerMode));
   $("#paint-options").hidden = state.tool !== "paint";
   $("#fill-actions").hidden = state.tool !== "fill";
   $("#fill-options").hidden = state.tool !== "fill";
@@ -885,7 +890,9 @@ function refreshChrome({ structure = true } = {}) {
   const targetLayer = asset && state.layers[OBJECT_TYPES[asset.type].layer];
   if (state.tool === "paint") refreshPaintSettings(asset, levelDisabled || Boolean(state.pointerMode));
   refreshFillSettings(asset);
-  $("#tool-hint").textContent = state.fillPreview
+  $("#tool-hint").textContent = state.tool === "tile-paint"
+    ? "Drag horizontally to roll out a platform. Esc returns to Select."
+    : state.fillPreview
     ? state.fillPreview.error ? `Fill preview rejected: ${state.fillPreview.error}. Cancel to try again.`
       : fillSummary(state.fillPreview.plan)
     : state.tool === "boundary"
@@ -963,45 +970,7 @@ function refreshAfterOperation() {
 }
 
 function updateLayers() {
-  const list = $("#layer-list");
-  const counts = layerCounts();
-  list.replaceChildren(...DESIGN_LAYERS.map(layer => {
-    const prefs = state.layers[layer.id];
-    const row = document.createElement("div");
-    row.className = `layer-row${prefs.locked ? " locked" : ""}${prefs.visible ? "" : " hidden-layer"}`;
-    row.dataset.layer = layer.id;
-    const name = document.createElement("span");
-    name.className = "layer-name";
-    name.textContent = `${layer.name}`;
-    const count = document.createElement("small");
-    count.textContent = String(counts[layer.id]);
-    const visible = document.createElement("button");
-    visible.type = "button";
-    visible.className = `layer-toggle${prefs.visible ? " on" : ""}`;
-    visible.dataset.action = "visible";
-    visible.setAttribute("aria-pressed", String(prefs.visible));
-    visible.setAttribute("aria-label", `${prefs.visible ? "Hide" : "Show"} ${layer.name} layer`);
-    visible.title = prefs.visible ? "Visible — click to hide" : "Hidden — click to show";
-    visible.textContent = prefs.visible ? "👁" : "◌";
-    visible.addEventListener("click", () => {
-      prefs.visible = !prefs.visible;
-      afterLayerChange();
-    });
-    const lock = document.createElement("button");
-    lock.type = "button";
-    lock.className = `layer-toggle${prefs.locked ? " on" : ""}`;
-    lock.dataset.action = "lock";
-    lock.setAttribute("aria-pressed", String(prefs.locked));
-    lock.setAttribute("aria-label", `${prefs.locked ? "Unlock" : "Lock"} ${layer.name} layer`);
-    lock.title = prefs.locked ? "Locked: visible but not selectable — click to unlock" : "Unlocked — click to lock";
-    lock.textContent = prefs.locked ? "🔒" : "🔓";
-    lock.addEventListener("click", () => {
-      prefs.locked = !prefs.locked;
-      afterLayerChange();
-    });
-    row.append(visible, lock, name, count);
-    return row;
-  }));
+  renderLayers(document, DESIGN_LAYERS, state.layers, layerCounts(), afterLayerChange);
 }
 
 function afterLayerChange() {
@@ -1281,7 +1250,7 @@ function updateHeatInspector(object, asset) {
   $("#heat-inspector").hidden = !genericModel;
   if (!genericModel) return;
   const standalone = Boolean(asset.heatFieldTool);
-  $("#scrolling-background-control").hidden = !asset.imported;
+  $("#scrolling-background-control").hidden = !asset.imported || Boolean(object.tilePaint);
   $("#scrolling-background").checked = Boolean(object.scrollingBackground);
   $("#scrolling-background-help").hidden = !object.scrollingBackground;
   const source = $("#panorama-source");
@@ -1426,7 +1395,9 @@ function updateInspector() {
   $("#object-type").textContent = unresolved ? `${UNRESOLVED_LABEL} (${OBJECT_TYPES[object.type].label.toLowerCase()})`
     : asset.importedInfo ? `${OBJECT_TYPES[object.type].label} · ${asset.importedInfo.category} artwork`
       : OBJECT_TYPES[object.type].label;
-  $("#object-asset").textContent = `${asset.label} (${object.assetId})`;
+  $("#object-asset").textContent = object.tilePaint
+    ? "Tile Paint · " + TILE_SLOTS.map(slot => ASSET_CATALOG[object.tilePaint[slot]].label).join(" / ")
+    : `${asset.label} (${object.assetId})`;
   $("#object-layer").textContent = `${layerName(object.layer)} (fixed by type)`;
   $("#object-order").textContent = String(object.order);
   const displaySize = object.scrollingBackground ? mapBounds() : bounds;
@@ -1449,6 +1420,14 @@ function updateInspector() {
   $("#png-placement-fields").hidden = Boolean(object.scrollingBackground) || !isEditablePng(asset);
   if (isEditablePng(asset)) {
     const colliders = placementColliders(object);
+    $("#object-height").readOnly = Boolean(object.tilePaint);
+    $("#png-resize-help").hidden = Boolean(object.tilePaint);
+    $("#tile-placement-help").hidden = !object.tilePaint;
+    if (object.tilePaint) {
+      const warning = colliders.some(box => box.width % CELL || box.height % CELL)
+        ? " For Engine export, use box widths and heights in multiples of 32 px." : "";
+      $("#tile-placement-help").textContent = "Drag either gold end to change the length. Click a red box to edit it separately." + warning;
+    }
     $("#object-collision-label").textContent = colliders.length
       ? `Solid · ${colliders.length} box${colliders.length === 1 ? "" : "es"} (this placement)`
       : "Decorative (this placement)";
@@ -1653,12 +1632,18 @@ function selectObject(id, { reveal = false } = {}) {
 
 function setTool(tool) {
   if (tool === "fill" || state.tool === "fill") traceFill("tool-request", { requested: tool });
-  if ((state.fillPreview || state.boundaryDraft || ["brush", "fill", "boundary-grid", "boundary-polygon"].includes(state.pointerMode)) &&
+  if ((state.fillPreview || state.boundaryDraft || ["brush", "tile-paint", "fill", "boundary-grid", "boundary-polygon"].includes(state.pointerMode)) &&
       tool !== state.tool) {
     setStatus("Apply or cancel the pending tool preview before changing tools.", true);
     return;
   }
-  state.tool = ["paint", "fill", "boundary"].includes(tool) ? tool : "select";
+  state.tool = ["paint", "tile-paint", "fill", "boundary"].includes(tool) ? tool : "select";
+  if (state.tool === "tile-paint") {
+    state.colliderEditMode = false;
+    state.selectedColliderId = null;
+    state.placeAssetId = null;
+    if (selectedObject()?.tilePaint) state.tileRecipe = { ...selectedObject().tilePaint };
+  }
   state.paintCursor = null;
   state.preview = null;
   refreshChrome({ structure: false });
@@ -1871,7 +1856,7 @@ function drawMap() {
   if (state.tool === "select" && !state.colliderEditMode && selectedPng && !selectedPng.scrollingBackground && isSelectable(selectedPng) &&
       isEditablePng(ASSET_CATALOG[selectedPng.assetId])) {
     const bounds = objectBounds(selectedPng);
-    const handles = boxResizeHandles(bounds);
+    const handles = artworkHandles(selectedPng, bounds);
     const size = 8 * line;
     context.save();
     context.fillStyle = "#16191d";
@@ -1897,6 +1882,13 @@ function drawMap() {
     context.strokeRect(Math.min(anchor.x, current.x), Math.min(anchor.y, current.y),
       Math.abs(current.x - anchor.x), Math.abs(current.y - anchor.y));
     context.restore();
+  }
+  if (state.pointerMode === "tile-paint" && state.pointerStart.plan) {
+    const plan = state.pointerStart.plan;
+    const origin = state.pointerStart.origin;
+    const bounds = drawAsset(context, state.artwork, plan.tilePaint.middle,
+      { x: origin.x + plan.transform.x, y: origin.y + plan.transform.y }, { ...plan, alpha: 0.85 });
+    drawColliderBox(context, { ...plan.collision, x: bounds.x, y: bounds.y }, { zoom: state.zoom });
   }
   const preview = state.preview;
   if (preview) {
@@ -2582,7 +2574,7 @@ function pointerDown(event) {
     if (object && !object.scrollingBackground && currentSection && isSelectable(object) && isEditablePng(asset)) {
       const bounds = objectBounds(object);
       const point = { x: worldPoint.x - origin.x, y: worldPoint.y - origin.y };
-      const handle = boxResizeHandles(bounds).find(candidate =>
+      const handle = artworkHandles(object, bounds).find(candidate =>
         Math.abs(point.x - candidate.x) <= 12 / state.zoom &&
         Math.abs(point.y - candidate.y) <= 12 / state.zoom);
       if (handle) {
@@ -2607,6 +2599,22 @@ function pointerDown(event) {
   }
   activateSection(section);
   const point = { x: local.x, y: local.y };
+  if (state.tool === "tile-paint") {
+    try {
+      const recipe = { ...state.tileRecipe };
+      tileParts(recipe, ASSET_CATALOG);
+      const problem = placementProblem(recipe.middle, point);
+      if (problem) throw new Error(problem);
+      state.pointerStart = { mode: "tile-paint", recipe, start: point, origin: sectionOrigin(section.gridX, section.gridY),
+        before: state.document, snap: state.snap };
+      state.pointerMode = "tile-paint";
+      canvas.setPointerCapture(event.pointerId);
+      refreshChrome({ structure: false });
+      updateTilePaint(worldPoint);
+      event.preventDefault();
+    } catch (error) { setStatus(error.message, true); }
+    return;
+  }
   if (state.tool === "fill" || (state.tool === "paint" && isPaintBrushAsset(ASSET_CATALOG[state.placeAssetId]))) {
     const asset = ASSET_CATALOG[state.placeAssetId];
     if (state.tool === "fill" ? !isRepeatableAsset(asset) : !isPaintBrushAsset(asset)) {
@@ -2729,6 +2737,10 @@ function pointerMove(event) {
     render();
     return;
   }
+  if (state.pointerMode === "tile-paint") {
+    updateTilePaint(point);
+    return;
+  }
   if (state.pointerMode === "brush") {
     state.paintCursor = point;
     for (const sample of event.getCoalescedEvents?.() ?? []) {
@@ -2805,15 +2817,27 @@ function pointerMove(event) {
   }
 }
 
+function artworkHandles(object, bounds) {
+  return boxResizeHandles(bounds).filter(handle => !object.tilePaint || handle.direction.y === 0);
+}
+
 function updatePngResize(worldPoint) {
   const start = state.pointerStart;
   const section = activeSection();
   if (!start || !section) return;
   const origin = sectionOrigin(section.gridX, section.gridY);
   try {
-    const resized = resizePngPlacementFromHandle(start.object, start.asset, start.handle, {
-      x: worldPoint.x - origin.x, y: worldPoint.y - origin.y
-    }, start.bounds, start.mapBounds);
+    const point = { x: worldPoint.x - origin.x, y: worldPoint.y - origin.y };
+    let resized;
+    if (start.object.tilePaint) {
+      const left = start.handle.x < 0;
+      const anchor = start.bounds.x + (left ? start.bounds.width : 0);
+      const step = state.snap ? CELL : 1;
+      const width = Math.round((point.x - anchor) * start.handle.x / step) * step;
+      resized = resizeTilePaint(start.object, ASSET_CATALOG, start.bounds, width, left);
+    } else {
+      resized = resizePngPlacementFromHandle(start.object, start.asset, start.handle, point, start.bounds, start.mapBounds);
+    }
     const originalSize = start.object.size ?? start.asset.size;
     const unchanged = resized.size.width === originalSize.width && resized.size.height === originalSize.height &&
       JSON.stringify(resized.transform) === JSON.stringify(start.object.transform) &&
@@ -2858,10 +2882,20 @@ function updateColliderEdit(worldPoint) {
   if (!start || !section) return;
   const origin = sectionOrigin(section.gridX, section.gridY);
   const localPoint = { x: worldPoint.x - origin.x, y: worldPoint.y - origin.y };
-  const rect = dragCollider(start.rect, {
-    x: Math.round(localPoint.x - start.point.x),
-    y: Math.round(localPoint.y - start.point.y)
-  }, start.mode, start.bounds);
+  const delta = { x: Math.round(localPoint.x - start.point.x), y: Math.round(localPoint.y - start.point.y) };
+  if (start.object.tilePaint && state.snap && start.mode.kind === "resize") {
+    // Snap dimensions, keeping the opposite edge fixed. Translation remains pixel-precise.
+    for (const [axis, side] of [["x", "width"], ["y", "height"]]) {
+      const dir = start.mode.direction[axis];
+      if (!dir || !delta[axis]) continue;
+      const room = dir < 0 ? start.rect[axis] + start.rect[side] - start.bounds[axis]
+        : start.bounds[axis] + start.bounds[side] - start.rect[axis];
+      if (room < CELL) continue;
+      const cells = Math.round((start.rect[side] + dir * delta[axis]) / CELL);
+      delta[axis] = dir * (CELL * Math.min(Math.floor(room / CELL), Math.max(1, cells)) - start.rect[side]);
+    }
+  }
+  const rect = dragCollider(start.rect, delta, start.mode, start.bounds);
   if (["x", "y", "width", "height"].every(key => rect[key] === start.rect[key])) {
     state.document = start.before;
     start.error = null;
@@ -2903,6 +2937,9 @@ function pointerUp(event) {
         points: state.pointerStart.points, error: "Polygon boundary exceeds 512 simplified points." };
       refreshChrome({ structure: false });
     } else boundaryPreviewFromGesture(state.pointerStart);
+  } else if (state.pointerMode === "tile-paint") {
+    if (event) updateTilePaint(worldPointFromClient(event.clientX, event.clientY));
+    finishTilePaint();
   } else if (state.pointerMode === "brush") {
     if (event) {
       state.paintCursor = worldPointFromClient(event.clientX, event.clientY);
@@ -2926,7 +2963,8 @@ function pointerUp(event) {
     const { before, error } = state.pointerStart;
     if (state.document !== before) {
       pushUndo(before);
-      setStatus("PNG artwork and attached collider resized proportionally as one edit. Save to persist; Undo with Ctrl+Z.");
+      setStatus(state.pointerStart.object.tilePaint ? "Platform length updated. Undo with Ctrl+Z."
+        : "PNG artwork and attached collider resized proportionally as one edit. Save to persist; Undo with Ctrl+Z.");
     } else if (error) {
       setStatus(`PNG resize rejected: ${error}`, true);
     }
@@ -3003,6 +3041,59 @@ function paintPlan(gesture) {
     createObject: createDesignObject, validate: validateFloorDocument,
     density: gesture.density, spacing: gesture.spacing, seed: gesture.seed
   });
+}
+
+function refreshTilePaint(busy) {
+  const choices = Object.entries(ASSET_CATALOG).filter(([, asset]) =>
+    isEditablePng(asset) && asset.importedInfo.category === "prop");
+  for (const slot of TILE_SLOTS) {
+    const field = $(`#tile-${slot}`), thumb = $(`#tile-${slot}-thumb`);
+    if (field.catalog !== ASSET_CATALOG) {
+      field.replaceChildren(new Option("Choose PNG…", ""), ...choices.map(([id, asset]) =>
+        new Option(`${asset.label} · ${asset.size.width}×${asset.size.height}`, id)));
+      field.catalog = ASSET_CATALOG;
+    }
+    field.value = state.tileRecipe[slot] ?? "";
+    field.disabled = busy || !choices.length;
+    if (thumb.dataset.id !== field.value) {
+      thumb.replaceChildren(...(field.value ? [assetThumbnail(field.value, 34)] : []));
+      thumb.dataset.id = field.value;
+    }
+  }
+  $("#tile-paint-status").textContent = !choices.length ? "Import PNGs as Prop artwork to begin."
+    : "The middle repeats between fixed ends. Snap aligns the box to 32 px for export.";
+}
+
+function updateTilePaint(point) {
+  const gesture = state.pointerStart;
+  try {
+    const plan = planTilePaint(gesture.recipe, ASSET_CATALOG, gesture.start,
+      point.x - gesture.origin.x, mapBounds(), gesture.snap);
+    gesture.plan = plan;
+    gesture.error = null;
+    $("#tile-paint-status").textContent = `${plan.size.width} × ${plan.size.height} px · one ${plan.collision.width} × ${plan.collision.height} box`;
+  } catch (error) {
+    gesture.plan = null;
+    gesture.error = error.message;
+    $("#tile-paint-status").textContent = error.message;
+  }
+  render();
+}
+
+function finishTilePaint() {
+  const { before, plan, recipe } = state.pointerStart;
+  if (!plan) return;
+  try {
+    if (state.document !== before) throw new Error("The level changed during the stroke.");
+    const problem = placementProblem(recipe.middle, plan.transform);
+    if (problem) throw new Error(problem);
+    const layer = OBJECT_TYPES[ASSET_CATALOG[recipe.middle].type].layer;
+    const order = Math.max(-1, ...before.objects.filter(object => object.layer === layer).map(object => object.order)) + 1;
+    const object = { ...createDesignObject(nextObjectId("tile-platform"), recipe.middle, plan.transform, order), ...plan };
+    commitDocument({ ...before, objects: [...before.objects, object] });
+    setSelection([object.id], object.id);
+    setStatus("Painted one platform. Press Esc to select, then click the red box to edit its collider.");
+  } catch (error) { setStatus(error.message, true); }
 }
 
 function refreshPaintSettings(asset, busy) {
@@ -3208,6 +3299,7 @@ function cancelPointerGesture() {
   if (mode === "fill") state.fillPreview = null;
   if (mode === "boundary-grid" || mode === "boundary-polygon") state.boundaryDraft = null;
   refreshChrome();
+  if (mode === "tile-paint") setStatus("Tile Paint cancelled. No platform was added.");
   if (mode === "brush") setStatus("Paint stroke cancelled; no sections changed.");
   if (mode === "fill") setStatus("Rectangle fill cancelled; no sections changed.");
   if (mode === "png-resize") setStatus("PNG resize cancelled; no changes were made.");
@@ -3242,6 +3334,7 @@ function setPaletteView(view) {
   } catch {
     // Display preferences are optional and never part of the design.
   }
+  if (workspace) return applyPaletteView($("#asset-list"), view);
   configurePalette();
   refreshChrome({ structure: false });
 }
@@ -3252,12 +3345,7 @@ function configurePaletteView() {
   }
 }
 
-function configurePalette() {
-  delete $("#paint-asset-thumbnail").dataset.assetId;
-  delete $("#fill-asset-thumbnail").dataset.assetId;
-  const list = $("#asset-list");
-  const view = state.paletteView;
-  const thumbSize = PALETTE_VIEWS[view].thumb;
+function applyPaletteView(list, view) {
   list.className = `asset-list view-${view}`;
   list.dataset.view = view;
   for (const button of $("#palette-view").querySelectorAll("button")) {
@@ -3265,6 +3353,15 @@ function configurePalette() {
     button.classList.toggle("active", active);
     button.setAttribute("aria-checked", String(active));
   }
+}
+
+function configurePalette() {
+  delete $("#paint-asset-thumbnail").dataset.assetId;
+  delete $("#fill-asset-thumbnail").dataset.assetId;
+  const list = $("#asset-list");
+  const view = state.paletteView;
+  const thumbSize = PALETTE_VIEWS[view].thumb;
+  applyPaletteView(list, view);
   list.replaceChildren();
   for (const type of Object.keys(OBJECT_TYPES)) {
     const entries = Object.entries(ASSET_CATALOG).filter(([, asset]) => asset.type === type);
@@ -3912,6 +4009,11 @@ function configureEvents() {
     });
   }
   $("#editor-tool").addEventListener("change", event => setTool(event.target.value));
+  for (const slot of TILE_SLOTS) $(`#tile-${slot}`).addEventListener("change", event => {
+    state.tileRecipe[slot] = event.target.value;
+    refreshTilePaint(false);
+    canvas.focus();
+  });
   $("#paint-brush-size").addEventListener("change", event => {
     if (state.pointerMode) {
       setStatus("Finish or cancel the current stroke before changing brush size.", true);
@@ -4003,7 +4105,7 @@ function configureEvents() {
       return;
     }
     if ((state.fillPreview || state.boundaryDraft ||
-        ["brush", "fill", "boundary-grid", "boundary-polygon"].includes(state.pointerMode)) &&
+        ["brush", "tile-paint", "fill", "boundary-grid", "boundary-polygon"].includes(state.pointerMode)) &&
         event.code !== "Escape") {
       if (event.code === "Tab" || (event.target instanceof Element && ["Enter", "Space"].includes(event.code) &&
           (event.target === $("#play-limitation-close") ||
@@ -4051,7 +4153,7 @@ function configureEvents() {
         cancelBoundaryPreview();
         return;
       }
-      if (state.pointerMode === "brush" || state.pointerMode === "fill") {
+      if (["brush", "tile-paint", "fill"].includes(state.pointerMode)) {
         cancelPointerGesture();
         return;
       }
@@ -4087,9 +4189,6 @@ function configureEvents() {
     if (event.code === "Space") state.spaceDown = false;
   });
   window.addEventListener("blur", () => { state.spaceDown = false; });
-  window.addEventListener("beforeunload", event => {
-    if (state.document && dirty()) event.preventDefault();
-  });
   $("#undo").addEventListener("click", undo);
   $("#redo").addEventListener("click", redo);
   $("#play-limitation-close").addEventListener("click", () => {
@@ -4175,38 +4274,11 @@ function configureEvents() {
     commitDocument(validateFloorDocument({ ...state.document, cameraZoom }));
     setStatus(`Gameplay camera zoom set to ${cameraZoom.toFixed(1)}×. Save the level to keep this setting.`);
   });
-  $("#open-game").addEventListener("click", showOpenDialog);
-  configureNewGame();
+  configureProjectNavigation();
   configureLevels();
   configureAssetImport();
   configureAssetDeletion();
   configureGameExport();
-  $("#open-cancel").addEventListener("click", () => $("#open-dialog").close());
-  $("#switch-cancel").addEventListener("click", () => showSwitchConfirmation(false));
-  $("#open-selected").addEventListener("click", () => {
-    if (!state.openSelection) return;
-    if (state.openSelection.skyriders) {
-      const url = new URL("./skyriders.html", location.href);
-      if (state.openSelection.id) url.searchParams.set("id", state.openSelection.id);
-      window.open(url.href, "_blank", "noopener");
-      $("#open-dialog").close();
-      return;
-    }
-    if (state.openSelection.projectId === state.identity.projectId && state.openSelection.mapId === state.identity.mapId && state.document) {
-      $("#open-dialog").close();
-    } else if (state.document && dirty()) {
-      showSwitchConfirmation(true);
-    } else {
-      requestSwitch();
-    }
-  });
-  $("#switch-save").addEventListener("click", () => requestSwitch(true));
-  $("#switch-discard").addEventListener("click", () => requestSwitch());
-  $("#model-confirm").addEventListener("click", () => switchToSelected(state.pendingSave));
-  $("#model-cancel").addEventListener("click", () => showSwitchConfirmation(false));
-  $("#open-dialog").addEventListener("cancel", event => {
-    if (state.switching) event.preventDefault();
-  });
   $("#play").addEventListener("click", play);
   $("#stop").addEventListener("click", stop);
   $("#player-settings").addEventListener("click", openPlayerSettings);
@@ -4412,9 +4484,10 @@ function configureEvents() {
     const object = selectedObject(), asset = object && ASSET_CATALOG[object.assetId];
     if (!isEditablePng(asset) || isPlaying()) return;
     try {
-      commitDocument(replaceObject(state.document, object.id, resizePngPlacement(object, asset, {
-        width: Number($("#object-width").value), height: Number($("#object-height").value)
-      })));
+      const width = Number($("#object-width").value);
+      const next = object.tilePaint ? resizeTilePaint(object, ASSET_CATALOG, objectBounds(object), width)
+        : resizePngPlacement(object, asset, { width, height: Number($("#object-height").value) });
+      commitDocument(replaceObject(state.document, object.id, next));
       setStatus("PNG and attached collider resized together. Save to persist; Undo with Ctrl+Z.");
     } catch (error) {
       setStatus(`PNG resize rejected: ${error.message}`, true);
@@ -4445,6 +4518,10 @@ function configureEvents() {
 function placementDefaultCollider(object) {
   const asset = ASSET_CATALOG[object.assetId];
   if (!isEditablePng(asset)) return { ...asset.collisionBox };
+  if (object.tilePaint) {
+    const bounds = objectBounds(object);
+    return { ...bounds, x: bounds.x - object.transform.x, y: bounds.y - object.transform.y };
+  }
   const resized = resizePngPlacement({ ...object, size: undefined, collision: asset.collisionBox }, asset,
     object.size ?? asset.size);
   if (resized.collision) return resized.collision;
@@ -4543,6 +4620,53 @@ function describeMigrations(migrations) {
   };
 }
 
+// Project models share Studio's file actions and dialogs. A workspace with a
+// different document format supplies its own save operation and canvas tools.
+let workspace;
+let leavingWorkspace = false;
+const hasDraft = () => workspace ? workspace.dirty() : state.document && dirty();
+const saveDraft = () => workspace ? workspace.save() : save();
+function openWorkspace(selection) {
+  const url = new URL("./", location.href);
+  if (selection.skyriders) url.searchParams.set("skyriders", selection.id || "sample");
+  else {
+    url.searchParams.set("project", selection.projectId);
+    url.searchParams.set("map", selection.mapId);
+  }
+  // Only called following an explicit Save/Discard decision or from a clean level.
+  leavingWorkspace = true;
+  location.assign(url);
+}
+
+function configureProjectNavigation() {
+  window.addEventListener("beforeunload", event => {
+    if (!leavingWorkspace && hasDraft()) event.preventDefault();
+  });
+  window.addEventListener("pageshow", () => { leavingWorkspace = false; });
+  $("#open-game").addEventListener("click", showOpenDialog);
+  configureNewGame();
+  $("#open-cancel").addEventListener("click", () => $("#open-dialog").close());
+  $("#switch-cancel").addEventListener("click", () => showSwitchConfirmation(false));
+  $("#open-selected").addEventListener("click", () => {
+    if (!state.openSelection) return;
+    if (workspace ? workspace.isCurrent(state.openSelection) :
+        state.document && state.openSelection.projectId === state.identity.projectId && state.openSelection.mapId === state.identity.mapId) {
+      $("#open-dialog").close();
+    } else if (hasDraft()) {
+      showSwitchConfirmation(true);
+    } else {
+      requestSwitch();
+    }
+  });
+  $("#switch-save").addEventListener("click", () => requestSwitch(true));
+  $("#switch-discard").addEventListener("click", () => requestSwitch());
+  $("#model-confirm").addEventListener("click", () => switchToSelected(state.pendingSave));
+  $("#model-cancel").addEventListener("click", () => showSwitchConfirmation(false));
+  $("#open-dialog").addEventListener("cancel", event => {
+    if (state.switching) event.preventDefault();
+  });
+}
+
 function openMessage(message, error = false) {
   $("#open-message").textContent = message;
   $("#open-message").classList.toggle("error", error);
@@ -4631,7 +4755,7 @@ async function showOpenDialog() {
         title.textContent = entry.name;
         const details = document.createElement("small");
         details.textContent = (entry.id ? "Your copy" : "Sample · Anh Nguyen · 1.0.0") +
-          " · 1 arena · 16 assets · Opens in a new tab";
+          " · 1 level · 16 assets";
         text.append(title, details);
         label.append(radio, text);
         radio.addEventListener("change", () => {
@@ -4832,7 +4956,7 @@ function configureNewGame() {
     try {
       newGameValues();
       $("#new-message").textContent = "";
-      if (state.document && dirty()) {
+      if (hasDraft()) {
         $("#new-confirm").hidden = false;
         $("#new-create").hidden = true;
       } else createNewGame();
@@ -4857,8 +4981,8 @@ async function createNewGame(saveFirst = false) {
   try {
     state.creating = true;
     $("#new-fields").disabled = true;
-    refreshChrome({ structure: false });
-    if (saveFirst && !(await save())) throw new Error("Could not save the current map; it remains open.");
+    if (!workspace) refreshChrome({ structure: false });
+    if (saveFirst && !(await saveDraft())) throw new Error("Could not save the current map; it remains open.");
     const response = await studioFetch(`${import.meta.env.BASE_URL}api/projects`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(values)
     });
@@ -4868,6 +4992,7 @@ async function createNewGame(saveFirst = false) {
       throw new Error("The new game response has an invalid identity. Check Open Game before retrying.");
     }
     const design = generic.validateFloorDocument(payload.document);
+    if (workspace) return openWorkspace(payload);
     const assets = await loadProjectAssets(payload.projectId, payload.model);
     applyDesign({ projectId: payload.projectId, mapId: payload.mapId }, payload, design, assets, {
       revision: 0, sections: [{ sectionId: `section-${payload.mapId}`, mapId: payload.mapId,
@@ -4880,7 +5005,7 @@ async function createNewGame(saveFirst = false) {
   } finally {
     state.creating = false;
     $("#new-fields").disabled = false;
-    refreshAfterOperation();
+    if (!workspace) refreshAfterOperation();
   }
 }
 
@@ -5506,6 +5631,12 @@ function installDesign(identity, payload, design, assets, sectionData) {
   });
 }
 
+async function verifySkyriders(id) {
+  const suffix = id ? "?id=" + encodeURIComponent(id) : "";
+  const res = await studioFetch(import.meta.env.BASE_URL + "api/skyriders" + suffix, { cache: "no-store" });
+  if (!res.ok || ((await res.json()).id ?? null) !== (id ?? null)) throw new Error("Skyriders project unavailable.");
+}
+
 async function switchToSelected(saveFirst = false) {
   if (state.switching || !state.openSelection) return;
   const { projectId, mapId, canAdopt } = state.openSelection;
@@ -5513,8 +5644,12 @@ async function switchToSelected(saveFirst = false) {
   try {
     state.switching = true;
     $("#open-dialog").querySelectorAll("button, input").forEach(element => { element.disabled = true; });
-    refreshChrome({ structure: false });
-    if (saveFirst && !(await save())) throw new Error("Could not save the current map; it remains open.");
+    if (!workspace) refreshChrome({ structure: false });
+    if (saveFirst && !(await saveDraft())) throw new Error("Could not save the current map; it remains open.");
+    if (state.openSelection.skyriders) {
+      await verifySkyriders(state.openSelection.id);
+      return openWorkspace(state.openSelection);
+    }
     if (canAdopt) {
       const response = await studioFetch(`${mapUrl(identity)}/model/${ASTRAEUM_MODEL}`, { method: "POST" });
       const result = await response.json();
@@ -5524,6 +5659,7 @@ async function switchToSelected(saveFirst = false) {
       }
     }
     const { payload, document: design, assets, sectionData } = await fetchDesign(identity);
+    if (workspace) return openWorkspace(identity);
     applyDesign(identity, payload, design, assets, sectionData);
     $("#open-dialog").close();
   } catch (error) {
@@ -5535,7 +5671,7 @@ async function switchToSelected(saveFirst = false) {
       element.disabled = element.closest(".unsupported") !== null;
     });
     $("#open-selected").disabled = !state.openSelection;
-    refreshAfterOperation();
+    if (!workspace) refreshAfterOperation();
   }
 }
 
@@ -5567,7 +5703,15 @@ async function openFloor() {
       }
     });
   }
-  const remembered = lastOpenMap();
+  const url = new URL(location.href);
+  const projectId = url.searchParams.get("project"), mapId = url.searchParams.get("map");
+  const selected = isProjectMapId(projectId) && isProjectMapId(mapId);
+  if (selected) {
+    url.searchParams.delete("project");
+    url.searchParams.delete("map");
+    history.replaceState(null, "", url);
+  }
+  const remembered = selected ? { projectId, mapId } : lastOpenMap();
   if (remembered) {
     try {
       const { payload, document: design, assets, sectionData } = await fetchDesign(remembered);
@@ -5583,8 +5727,18 @@ async function openFloor() {
   if (remembered) setStatus("Could not reopen the previous level. Opened the default game.", true);
 }
 
-openFloor().catch(error => {
+async function openStudio() {
+  if (!new URL(location.href).searchParams.has("skyriders")) return openFloor();
+  workspace = await import("./skyriders-editor.js");
+  configureProjectNavigation();
+  configurePaletteView();
+  applyPaletteView($("#asset-list"), state.paletteView);
+  $("#open-game").disabled = $("#new-game").disabled = false;
+  await workspace.init();
+}
+
+openStudio().catch(error => {
   $("#save-state").textContent = "Not loaded";
   $("#save-state").className = "save-state dirty";
-  setStatus(`Could not open Floor 1: ${error.message}`, true);
+  setStatus(`Could not open game: ${error.message}`, true);
 });

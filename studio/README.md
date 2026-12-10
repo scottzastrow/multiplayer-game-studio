@@ -15,11 +15,13 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 | --- | --- |
 | Install, start or safely stop Studio? | [Root quick start](../README.md#prerequisites-and-setup) |
 | Set up the kit or restore Astraeum data? | [Kit setup and starter-data status](../README.md#prerequisites-and-setup) |
+| Edit Anh’s Skyriders sample? | [Astraeum Skyriders](#astraeum-skyriders) |
 | Open/create a game or another level? | [Games and levels](#games-and-levels) |
 | Make the same level larger? | [Sections and dimensions](#sections-and-dimensions) |
 | Import PNG/GIF/PixelLab artwork? | [Assets](#assets) |
 | Import an entire source game ZIP? | [Assistant-guided adaptation](docs/DEVELOPMENT.md#source-game-import-and-adaptation) |
 | Select/move objects or unlock terrain? | [Layers, selection and editing](#layers-selection-and-editing) |
+| Make a platform from three PNG pieces? | [Tile Paint](#tile-paint) |
 | Paint sparse props or change brush size? | [Paint](#paint) |
 | Fill a rectangle or add a decorative border? | [Rectangle Fill](#rectangle-fill) |
 | Limit the playable area? | [Boundaries](#boundaries) |
@@ -47,6 +49,33 @@ continue in its saved levels. Do not choose **New Game**, recreate Floor 1, or
 re-import the original source game. Starter-data restoration is not an import
 of a complete Engine game package or a server deployment. An existing database
 is never overwritten silently.
+
+## Astraeum Skyriders
+
+Choose **Open Game → Astraeum Skyriders**. The original 1.0.0 sample is
+protected. You can try edits immediately. Choose **Save a copy** to keep
+them under your account. Reopen that copy from **Open Game** and use
+**Save Level** for later edits. Old links to individual copies still work.
+
+- Drag a ledge or player start from the asset palette. A start moves the
+  existing rider. Drop a candle or rune on a floating ledge. Select an
+  object on the canvas or in Hierarchy to edit it in the Inspector.
+- Drag a ledge by the center to move it. Its edges and corners resize both
+  the picture and its collision bounds. Turn off Snap for single pixels.
+  Snap uses 8 px increments with grid lines every 32 px.
+  Toggle visibility and locking in Layers. These switches affect editing only.
+- Use **Player Settings** for solo or paired Play, forward speed, lives,
+  gravity, flap power, respawn delay and shield time. The Inspector holds the
+  enemy cap. Press **P** to pause, **R** to restart, or **Stop** to edit.
+- Select any of the 16 pictures to download its PNG, restore it, or import
+  a credited replacement at the same dimensions. Dragon strips use nine
+  horizontal frames. The original game and artwork credit stays with Anh Nguyen.
+- Save your copy, then choose **Export Game**. Download the versioned ZIP
+  or use **Publish to Engine** on hosted Studio. Increase the version for a
+  changed release. Each copy has its own identity and version history.
+
+Skyriders supports one 960 × 540 level, a fixed floor and up to 31 floating
+ledges. Keep a clear space above each rune and at least one rune on the map.
 
 ## Games and levels
 
@@ -373,6 +402,34 @@ invisible blocker in Play. Use **Review next**, then **Assign artwork**,
 **Keep as collision box**, or **Delete (removes collision)** after reviewing
 the stated outcome. These actions are undoable; migration history is not a
 command to erase original backups.
+
+## Tile Paint
+
+In Generic Grid or Astraeum Tower, import three static PNGs as **Prop artwork**.
+Choose **Tool → Tile Paint**, then choose **Beginning**, **Middle** and **End**.
+The thumbnails show the pieces in left-to-right order. Drag horizontally in
+either direction. Studio aligns the tops, repeats the middle at native resolution
+and crops only the last repeat to fit. Art with matching edges works best.
+Each stroke must fit inside one section or panorama and can reach 2048 px.
+
+Each drag creates one editable platform and one red box. The individual pieces'
+stock boxes do not stack. With **Snap** on, the length follows the 32 px grid.
+The box covers whole 32 px rows from the top. Shorter artwork gets transparent
+space to fit a single row. With Snap off, a new box matches the full artwork.
+
+Press **Esc** to return to Select. Drag either gold end handle to lengthen or
+shorten the platform. Click the red box to move it or drag its sides or corners.
+**Done Editing Colliders** brings back the gold handles. Length changes keep
+the box's left and right margins. To paint another platform with the same
+pieces, select one and return to Tile Paint. Each stroke or edit takes one Undo.
+
+**Save Level** keeps the recipe editable. **Export Game** packages a PNG for
+each distinct combination of artwork and size, with credits and the authored
+collision geometry. Repeats use no additional placements. Generic Grid counts
+one object per stroke. Tower counts the platform and its collision in Build
+Capacity. Keep collider widths and heights in multiples of 32 px for Engine
+export. Existing game export restrictions still apply, including the local
+Generic Grid heat and side-view features.
 
 ## Paint
 

@@ -1,3 +1,4 @@
+import { validateTilePaint } from "../../../studio/extensions/tile-paint.js";
 import floor1 from "./floor1.json" with { type: "json" };
 import {
   ASSET_CATALOG,
@@ -32,7 +33,7 @@ export const FLOOR1_BOUNDS = Object.freeze({
 const DESIGN_ID = "astraeum-tower-floor-1";
 const DESIGN_NAME = "Damp Corridors";
 const IDENTIFIER = /^[a-z0-9][a-z0-9._:-]{0,127}$/;
-const OBJECT_KEYS = new Set(["id", "type", "assetId", "layer", "order", "transform", "collision", "migration", "exit", "interaction", "size", "attachedColliders"]);
+const OBJECT_KEYS = new Set(["id", "type", "assetId", "layer", "order", "transform", "collision", "migration", "exit", "interaction", "size", "attachedColliders", "tilePaint"]);
 const LAYER_ORDER = Object.freeze(Object.fromEntries(DESIGN_LAYERS.map(layer => [layer.id, layer.order])));
 
 export { ASSET_CATALOG, DESIGN_LAYERS, OBJECT_TYPES };
@@ -420,6 +421,8 @@ function validateObject(input, index, mapBounds, assetCatalog = ASSET_CATALOG) {
   if (!Number.isInteger(transform.x) || !Number.isInteger(transform.y)) fail(`Object ${id} transform must use whole pixels.`);
   const object = { id, type, assetId, layer, order, transform: { x: transform.x, y: transform.y }, collision: null };
   validatePlacementSize(input.size, asset);
+  validateTilePaint(input, assetCatalog);
+  if (input.tilePaint) object.tilePaint = { ...input.tilePaint };
   if (input.size !== undefined) object.size = { ...input.size };
   if (type === "collision") validateStandaloneCollider(input, mapBounds);
   validateAttachedColliders(input, asset);
