@@ -157,7 +157,9 @@ palette presentation only, remembered in this browser.
 
 **Import Assets** accepts an individual PNG, animated GIF, or supported
 static **PixelLab ZIP**.
-Select the file, inspect its preview, enter asset name, type (**Prop artwork**,
+Your system controls the file chooser. After validation, Studio shows artwork
+to the left of each filename and its dimensions. ZIP entries include their
+path and direction when available. Check the preview, enter asset name, type (**Prop artwork**,
 **Character artwork**, **Item artwork**), artist and source/license credit,
 then Import. Each declared static direction becomes a palette asset.
 Animated PixelLab ZIP exports are rejected, not converted. GIF previews animate
@@ -407,7 +409,10 @@ command to erase original backups.
 
 In Generic Grid or Astraeum Tower, import three static PNGs as **Prop artwork**.
 Choose **Tool → Tile Paint**, then choose **Beginning**, **Middle** and **End**.
-The thumbnails show the pieces in left-to-right order. Drag horizontally in
+Each menu shows the PNG next to its asset name, source filename and dimensions.
+Click a row or use the arrow keys and Enter. Esc closes the open menu without
+changing the piece. The chosen thumbnail stays visible beside each name.
+Browsers without popover support use a standard text menu. Drag horizontally in
 either direction. Studio aligns the tops, repeats the middle at native resolution
 and crops only the last repeat to fit. Art with matching edges works best.
 Each stroke must fit inside one section or panorama and can reach 2048 px.

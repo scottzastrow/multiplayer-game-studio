@@ -1,3 +1,4 @@
+import { attachTilePicker } from "./tile-picker.js";
 import { TILE_SLOTS, planTilePaint, resizeTilePaint, tileParts } from "../extensions/tile-paint.js";
 import { renderLayers } from "./layers.js";
 import { studioFetch } from "./studio-fetch.js";
@@ -3047,18 +3048,23 @@ function refreshTilePaint(busy) {
   const choices = Object.entries(ASSET_CATALOG).filter(([, asset]) =>
     isEditablePng(asset) && asset.importedInfo.category === "prop");
   for (const slot of TILE_SLOTS) {
-    const field = $(`#tile-${slot}`), thumb = $(`#tile-${slot}-thumb`);
+    const field = $(`#tile-${slot}`);
     if (field.catalog !== ASSET_CATALOG) {
-      field.replaceChildren(new Option("Choose PNG…", ""), ...choices.map(([id, asset]) =>
-        new Option(`${asset.label} · ${asset.size.width}×${asset.size.height}`, id)));
+      const records = new Map(state.importedAssets.map(record => [record.assetId, record]));
+      field.replaceChildren(new Option("Choose PNG…", ""), ...choices.map(([id, asset]) => {
+        const record = records.get(id);
+        const filename = (record?.sourcePath || record?.sourceFilename || "").split("/").pop();
+        const size = `${asset.size.width}×${asset.size.height}`;
+        const option = new Option(field.refreshPicker ? asset.label : `${asset.label} · ${size}`, id);
+        if (field.refreshPicker) option.dataset.details = filename && filename !== asset.label ? `${filename} · ${size}` : size;
+        return option;
+      }));
       field.catalog = ASSET_CATALOG;
     }
     field.value = state.tileRecipe[slot] ?? "";
+    if (field.selectedIndex === -1) field.value = "";
     field.disabled = busy || !choices.length;
-    if (thumb.dataset.id !== field.value) {
-      thumb.replaceChildren(...(field.value ? [assetThumbnail(field.value, 34)] : []));
-      thumb.dataset.id = field.value;
-    }
+    field.refreshPicker?.();
   }
   $("#tile-paint-status").textContent = !choices.length ? "Import PNGs as Prop artwork to begin."
     : "The middle repeats between fixed ends. Snap aligns the box to 32 px for export.";
@@ -4009,11 +4015,16 @@ function configureEvents() {
     });
   }
   $("#editor-tool").addEventListener("change", event => setTool(event.target.value));
-  for (const slot of TILE_SLOTS) $(`#tile-${slot}`).addEventListener("change", event => {
-    state.tileRecipe[slot] = event.target.value;
-    refreshTilePaint(false);
-    canvas.focus();
-  });
+  for (const slot of TILE_SLOTS) {
+    const field = $(`#tile-${slot}`), menu = $(`#tile-${slot}-menu`);
+    if (menu.showPopover) attachTilePicker(field, menu, assetThumbnail);
+    else menu.hidden = true;
+    field.addEventListener("change", () => {
+      state.tileRecipe[slot] = field.value;
+      refreshTilePaint(false);
+      if (!field.refreshPicker) canvas.focus();
+    });
+  }
   $("#paint-brush-size").addEventListener("change", event => {
     if (state.pointerMode) {
       setStatus("Finish or cancel the current stroke before changing brush size.", true);
@@ -4096,7 +4107,7 @@ function configureEvents() {
   window.addEventListener("keydown", event => {
     if (state.switching || state.creating || state.levelBusy ||
         document.querySelector("dialog[open]")) return;
-    if (ignoredShortcutTarget(event.target)) return;
+    if (ignoredShortcutTarget(event.target) || event.target.closest?.(".tile-menu")) return;
     if (isPlaying()) {
       if (event.code === "Escape" && state.play.phase === "playing") stop();
       else if (playInputCodes.has(event.code) ||
@@ -5039,6 +5050,7 @@ function showAssetImportMessage(message, success = false) {
 }
 
 let pngImportPreview = null;
+let importPreviewVersion = 0;
 function updateImportCollider(rect = pngImportPreview?.rect) {
   if (!pngImportPreview) return;
   pngImportPreview.rect = rect;
@@ -5047,6 +5059,8 @@ function updateImportCollider(rect = pngImportPreview?.rect) {
 }
 
 async function previewAssetUpload(file) {
+  const version = ++importPreviewVersion;
+  const current = () => version === importPreviewVersion && $("#asset-import-dialog").open;
   state.pendingAssetUpload = null;
   pngImportPreview = null;
   $("#asset-import-collision-controls").hidden = true;
@@ -5068,8 +5082,7 @@ async function previewAssetUpload(file) {
     });
     const preview = await response.json();
     if (!response.ok) throw new Error(preview.error ?? `Preview failed (${response.status}).`);
-    if (!$("#asset-import-dialog").open) return;
-    state.pendingAssetUpload = { filename: file.name, data };
+    if (!current()) return;
     $("#asset-import-name").value = defaultAssetName(file.name);
     $("#asset-import-category").value = (preview.animations && !preview.archive) || (preview.archive && preview.states.length)
       ? "character" : "prop";
@@ -5090,13 +5103,17 @@ async function previewAssetUpload(file) {
       element.src = `data:image/${image.format === "gif" ? "gif" : "png"};base64,${image.data}`;
       const caption = document.createElement("span");
       caption.textContent = `${image.direction ? `${image.direction} · ` : ""}${image.width}×${image.height}`;
-      item.append(element, caption);
+      const filename = document.createElement("strong");
+      filename.textContent = preview.archive ? image.path : file.name;
+      item.append(element, filename, caption);
       $("#asset-preview-images").append(item);
       if (!preview.archive && image.format === "png") {
         await element.decode();
+        if (!current()) return;
         pngImportPreview = { image: element, rect: { x: 0, y: 0, width: image.width, height: image.height } };
       }
     }
+    state.pendingAssetUpload = { filename: file.name, data };
     $("#asset-import-preview").hidden = false;
     $("#asset-import-collision-controls").hidden = !pngImportPreview;
     $("#asset-import-collision").value = "decorative";
@@ -5104,7 +5121,7 @@ async function previewAssetUpload(file) {
     $("#asset-import-submit").disabled = false;
     showAssetImportMessage("Preview verified. Add author/source credits before importing.");
   } catch (error) {
-    showAssetImportMessage(`Could not preview image: ${error.message}`);
+    if (current()) showAssetImportMessage(`Could not preview image: ${error.message}`);
   }
 }
 
@@ -5115,6 +5132,7 @@ function configureAssetImport() {
   $("#asset-import-collision").addEventListener("change", () => updateImportCollider());
   $("#import-assets").addEventListener("click", () => {
     if (!state.document || isPlaying() || state.saving || state.switching) return;
+    importPreviewVersion++;
     $("#asset-import-form").reset();
     $("#asset-import-preview").hidden = true;
     $("#asset-import-submit").disabled = true;

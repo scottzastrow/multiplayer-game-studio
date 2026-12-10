@@ -511,6 +511,12 @@ async function exercisePngCollider(origin) {
   await writeFile(path, Buffer.from(png, "base64"));
   await click("#import-assets");
   await selectFile(path);
+  assert.equal(await evaluate(`(() => {
+    const item = document.querySelector(".asset-preview-item");
+    const filename = item.querySelector("strong");
+    return filename.textContent === "padded-platform.png" &&
+      item.querySelector("img").getBoundingClientRect().right < filename.getBoundingClientRect().left;
+  })()`), true, "Import preview shows the image to the left of its filename");
   assert.equal(await evaluate('document.querySelector("#asset-import-collision").value'), "decorative");
   await setValue("#asset-import-collision", "solid");
   await evaluate(`document.querySelector("#asset-collider-preview").scrollIntoView({ block: "center" });

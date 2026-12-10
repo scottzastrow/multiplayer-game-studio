@@ -778,6 +778,10 @@ Output uses ordinary custom artwork, the existing credits map and rectangle
 contract from kit 0.6.0 (0a721fbe79d9). The ZIP is for Play. Editing the
 recipe requires the Studio source project. No Engine API promotion is needed.
 
+The Studio UI update based on 8869d4e uses the palette renderer for Tile Paint
+thumbnails and the existing validated preview response for import filenames.
+No saved project, package or kit schema changes are required.
+
 Source baseline 0904b72 on 9097c72. Run `npm run studio:apply:test`,
 `npm run studio:game-package:test` and
 `node studio/scripts/gif-assets-smoke.mjs --tile-paint-only` with CHROME_PATH.
