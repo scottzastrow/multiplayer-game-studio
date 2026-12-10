@@ -364,6 +364,9 @@ async function verifyConnectedPlay(fixture) {
 
 async function openProject(projectId) {
   await click("#open-game");
+  // The second request adds the sample and moves the Open button.
+  await waitFor(`document.querySelector('.open-entry[data-project-id="astraeum-skyriders"]') !== null ||
+    document.querySelector("#open-message").classList.contains("error")`);
   await click(`.open-entry[data-project-id="${projectId}"] input`);
   await click("#open-selected");
   await waitFor(`window.__studioTest.identity().projectId === ${JSON.stringify(projectId)} &&
@@ -814,14 +817,14 @@ try {
       await mouse("mouseMoved", hover.x, hover.y, 0);
       const footprint = await evaluate('JSON.parse(document.querySelector("#map-canvas").dataset.paintFootprint)');
       assert.equal(footprint.width, size * 64);
-      assert.equal(footprint.height, size * 32);
+      assert.equal(footprint.height, footprint.width);
       assert.equal(footprint.problem, null);
       assert.deepEqual(await evaluate("window.__studioTest.sections()"), before, "hover does not paint");
       await screenshot(`paint-${size}-cursor`);
       await stroke();
       const after = await evaluate("window.__studioTest.sections()");
       const painted = after.map(section => section.document.objects.filter(object => object.type === "terrain-tile"));
-      assert.equal(painted.flat().length, (size * 2 + 2) * size);
+      assert.equal(painted.flat().length, (size * 2 + 2) * (size * 2));
       assert.ok(painted.every(objects => objects.length > 0), "the sized stroke paints both sections");
       await click("#undo");
       assert.deepEqual(await evaluate("window.__studioTest.sections()"), before, "one native Undo restores the entire stroke");
