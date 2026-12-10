@@ -3244,3 +3244,16 @@ editor supplies a project ID, `switchProject` applies that selection through
 the normal tab handler. Later in-page project changes respect the user's tab.
 In an isolated hosted session, check one history load on opening, zero
 provider calls, arrow-key navigation and Inspector access if history fails.
+
+### Inspector on object edits
+
+Call the shared sidebar's `showInspector` after a successful selection or edit.
+Use an optional control ID to scroll the sidebar under its sticky tabs. Keep
+this separate from redraws, project loading and history restoration. Finish
+drag calculations before switching because the sidebar changes canvas width.
+
+In a disposable hosted session, start with a chat draft. Drop a Heat Field on
+a solid PNG and confirm Inspector shows Heat mode and Peak damage per second.
+Verify the existing collider, Undo, re-dropping on the same object, standalone
+fields, keyboard selection, Skyriders artwork and returning to the draft.
+Blank clicks, grid changes, zoom and rejected placements should leave AI open.

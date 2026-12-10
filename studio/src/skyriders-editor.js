@@ -315,7 +315,8 @@ function setupGallery() {
     b.onclick = () => {
       activeAsset = id;
       showArt();
-      $("artwork").scrollIntoView({ block: "nearest" });
+      showInspector("artwork");
+      if (!$("inspector-tab")) $("artwork").scrollIntoView({ block: "nearest" });
     };
   }
 }
@@ -326,6 +327,7 @@ function select(id) {
   canvas.classList.add("selecting");
   selection = id;
   refresh();
+  showInspector("inspector");
   canvas.focus();
 }
 function updateTree() {
@@ -606,6 +608,7 @@ function insert(ledge) {
   change(() => {
     selection = arena.ledges.push(ledge) - 1;
   });
+  showInspector("inspector");
   return true;
 }
 function addFree(source) {
@@ -632,6 +635,7 @@ function attach(id, i, x) {
     if (id === "portal") ledge.rune = clamp(Math.round(x - ledge.x), 20, ledge.w - 20);
     else ledge.candles.push(clamp(Math.round(x - ledge.x - 9), 0, ledge.w - 18));
   });
+  showInspector("platform");
 }
 function drop(id, x, y) {
   const spawn = id === "aries" || id === "leo";
@@ -644,6 +648,7 @@ function drop(id, x, y) {
       selection = id === "aries" ? -1 : -2;
       place(snap(x - BOX_W / 2), snap(y));
     });
+    showInspector("inspector");
   } else if (id === "light" || id === "portal") {
     const index = arena.ledges.findIndex(
       (l, i) => i > 0 && x >= l.x && x <= l.x + l.w && y >= l.y - 12 && y <= l.y + l.h
@@ -777,6 +782,7 @@ canvas.onpointerup = (e) => {
     const { prior } = drag;
     drag = null;
     change(() => {}, prior);
+    showInspector("inspector");
   }
 };
 canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
@@ -1041,9 +1047,12 @@ window.addEventListener("keydown", (e) => {
   if (d && e.target === canvas && canEdit()) {
     e.preventDefault();
     change(() => place(Number($("x").value) + d[0], Number($("y").value) + d[1]));
+    showInspector("inspector");
   }
 });
-export async function init() {
+let showInspector;
+export async function init(inspect = () => {}) {
+  showInspector = inspect;
   new ResizeObserver(() => layout()).observe(view);
   const selected = new URL(location.href).searchParams.get("skyriders");
   const id = selected === "sample" ? null : selected;

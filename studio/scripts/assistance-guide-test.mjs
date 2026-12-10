@@ -76,6 +76,12 @@ assert.match(tabs, /id="ai-tab"[^>]*aria-selected="true"/);
 assert.match(tabs, /id="inspector-tab"[^>]*aria-selected="false"/);
 assert.match(prepareGuide("Where is Inspector in AI Assistance?",grid).instructions, /Select Inspector beside it/);
 console.log("AI Assistance default tab and Inspector guidance passed.");
+assert.match(prepareGuide("Why did Inspector open when I placed an object?",grid).instructions,
+  /Selecting or placing an object opens Inspector/);
+assert.match(prepareGuide("Where are the settings when I drop a Heat Field?",grid).instructions,
+  /open Inspector at the heat settings/);
+assert.ok(!prepareGuide("Why did Inspector open?",grid).topics.includes("heat"));
+console.log("Automatic Inspector guidance passed.");
 const sharing = prepareGuide("How can I copy my prompt with the answer?",grid);
 assert.ok(sharing.topics.includes("support"));
 assert.match(sharing.instructions,/Copy and Download TXT under a reply include your prompt and that answer/);
