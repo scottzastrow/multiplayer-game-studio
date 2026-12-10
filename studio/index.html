@@ -247,9 +247,21 @@
               <p id="tool-hint" role="status"></p>
               <fieldset id="tile-paint-options" hidden>
                 <legend>Tile Paint</legend>
-                <label><span id="tile-beginning-thumb"></span>Beginning<select id="tile-beginning"></select></label>
-                <label><span id="tile-middle-thumb"></span>Middle<select id="tile-middle"></select></label>
-                <label><span id="tile-end-thumb"></span>End<select id="tile-end"></select></label>
+                <div class="tile-field">
+                  <label id="tile-beginning-label" for="tile-beginning">Beginning</label>
+                  <select id="tile-beginning"></select>
+                  <div id="tile-beginning-menu" class="tile-menu" role="menu" aria-labelledby="tile-beginning-label" popover></div>
+                </div>
+                <div class="tile-field">
+                  <label id="tile-middle-label" for="tile-middle">Middle</label>
+                  <select id="tile-middle"></select>
+                  <div id="tile-middle-menu" class="tile-menu" role="menu" aria-labelledby="tile-middle-label" popover></div>
+                </div>
+                <div class="tile-field">
+                  <label id="tile-end-label" for="tile-end">End</label>
+                  <select id="tile-end"></select>
+                  <div id="tile-end-menu" class="tile-menu" role="menu" aria-labelledby="tile-end-label" popover></div>
+                </div>
                 <output id="tile-paint-status" aria-live="polite"></output>
               </fieldset>
               <fieldset id="paint-options" hidden>

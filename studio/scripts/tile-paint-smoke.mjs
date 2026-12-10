@@ -48,7 +48,41 @@ export async function exerciseTilePaint({ origin, click, setValue, evaluate, wai
   };
   const initial = (await doc()).objects.length;
   await setValue("#editor-tool", "tile-paint");
-  for (const slot of slots) await setValue("#tile-" + slot, recipe[slot]);
+  const press = async key => {
+    for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", {
+      type, key, code: key, text: key === "Enter" && type === "keyDown" ? "\r" : "",
+      windowsVirtualKeyCode: { Escape: 27, Enter: 13, ArrowDown: 40 }[key]
+    });
+  };
+  for (const [index, slot] of slots.entries()) {
+    const picker = "#tile-" + slot + "-picker", menu = "#tile-" + slot + "-menu";
+    await click(picker);
+    await waitFor(`document.activeElement.closest("${menu}") !== null`);
+    const rows = await evaluate(`[...document.querySelectorAll("${menu} button")].slice(1).map(row => {
+      const thumb = row.querySelector("canvas");
+      const {left, right} = thumb.getBoundingClientRect();
+      return [row.value, row.querySelector("small").textContent.split(" · ")[0],
+        right > left && right < row.querySelector("span").getBoundingClientRect().left,
+        [...thumb.getContext("2d").getImageData(22, 22, 1, 1).data]];
+    })`);
+    assert.deepEqual(rows, slots.map((piece, i) => [recipe[piece], piece + ".png", true,
+      [i === 0 ? 255 : 0, i === 1 ? 255 : 0, i === 2 ? 255 : 0, 255]]));
+    if (!index) {
+      await press("ArrowDown");
+      await press("Escape");
+      await waitFor(`!document.querySelector("${menu}").matches(":popover-open")`);
+      assert.equal(await evaluate('document.querySelector("#editor-tool").value'), "tile-paint");
+      assert.equal(await evaluate('document.querySelector("#tile-beginning").value'), "");
+      await click(picker);
+      await waitFor(`document.activeElement.closest("${menu}") !== null`);
+      await press("ArrowDown");
+      await press("Enter");
+    } else {
+      await click(menu + ' button[value="' + recipe[slot] + '"] canvas');
+    }
+    await waitFor(`document.querySelector("${picker} canvas") && !document.querySelector("${menu}").matches(":popover-open")`);
+    assert.equal(await evaluate(`document.querySelector("#tile-${slot}").value`), recipe[slot]);
+  }
   await drag(416, 384, 96, 402);
   const drawn = await doc();
   assert.equal(drawn.objects.length, initial + 1, await evaluate('document.querySelector("#status").textContent'));

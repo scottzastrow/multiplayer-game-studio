@@ -39,9 +39,35 @@ button:disabled { opacity: .48; cursor: default; }
 .tool-settings { position: absolute; top: 10px; right: 10px; max-width: min(390px, 60%); max-height: calc(100% - 60px); overflow-y: auto; padding: 8px 10px; border: 1px solid #59616e; border-radius: 5px; background: #22252bf2; }
 .tool-settings p { margin: 0; }
 #tile-paint-options { display: grid; gap: 6px; margin: 5px 0 0; min-width: 0; padding: 8px; }
-#tile-paint-options label { display: grid; grid-template-columns: 36px 70px minmax(90px, 1fr); align-items: center; gap: 6px; }
+.tile-field { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: center; gap: 6px; }
 #tile-paint-options select { min-width: 0; width: 100%; padding: 5px; color: inherit; background: #21242a; border: 1px solid #59616e; border-radius: 4px; }
-#tile-paint-options .asset-thumb { display: block; width: 34px; height: 34px; }
+.tile-trigger, .tile-menu button {
+  display: flex; align-items: center; gap: 9px; padding: 5px 8px; text-align: left;
+  min-width: 0; width: 100%; border: 1px solid transparent; border-radius: 5px; background: transparent;
+}
+.tile-trigger { min-height: 46px; border-color: #59616e; background: #21242a; }
+.tile-trigger::after {
+  content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 3px auto;
+  border-right: 2px solid #bfcad8; border-bottom: 2px solid #bfcad8; transform: rotate(45deg);
+}
+.tile-trigger span, .tile-trigger small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-trigger small, .tile-menu small { display: block; color: #b7c4d4; font-size: 11px; }
+.tile-menu {
+  position: fixed; inset: auto; margin: 0; padding: 4px; width: min(360px, calc(100vw - 16px));
+  overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
+  color: #e7eaf0; background: var(--panel); border: 1px solid #697788; border-radius: 7px; box-shadow: 0 8px 25px #0008;
+}
+.tile-menu button { min-height: 36px; }
+.tile-menu button[aria-checked="true"] { background: #204467; }
+.tile-trigger:enabled:hover, .tile-menu button:hover { background: #374659; }
+.tile-trigger:focus-visible, .tile-menu button:focus-visible { outline: 2px solid #70c2ff; outline-offset: -2px; }
+.tile-field .asset-thumb, .asset-preview-item img {
+  flex: none; background: repeating-conic-gradient(#414852 0% 25%, #2e333b 0% 50%) 0 0 / 12px 12px;
+}
+.tile-trigger .asset-thumb { width: 34px; height: 34px; }
+@media (max-width: 850px) {
+  .tile-field { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
 #tile-paint-status, #tile-placement-help { font-size: 12px; color: #c4d1e0; overflow-wrap: anywhere; }
 #map-canvas[data-tool="tile-paint"] { cursor: crosshair; }
 #paint-options { display: grid; gap: 6px; margin: 6px 0 0; padding: 6px; }
@@ -265,9 +291,14 @@ button:disabled { opacity: .48; cursor: default; }
 #asset-import-form input, #asset-import-form select { width: 100%; padding: 6px; color: #e7eaf0; border: 1px solid #59616e; border-radius: 4px; background: #21242a; }
 #asset-import-message:not(:empty) { color: #ffaaa8; }
 #asset-import-message.success { color: #bff0cf; }
-.asset-preview-images { display: flex; flex-wrap: wrap; gap: 8px; max-height: 250px; overflow: auto; }
-.asset-preview-item { display: grid; justify-items: center; gap: 3px; padding: 5px; border: 1px solid #454b56; border-radius: 4px; color: #c3cad4; font-size: 11px; }
-.asset-preview-item img { width: 72px; height: 72px; object-fit: contain; image-rendering: pixelated; background: #202329; }
+.asset-preview-images { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 8px; max-height: 250px; overflow: auto; }
+.asset-preview-item {
+  display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 10px; padding: 6px;
+  border: 1px solid #454b56; border-radius: 5px; overflow-wrap: anywhere;
+}
+.asset-preview-item img { grid-row: span 2; align-self: center; width: 72px; height: 72px; object-fit: contain; image-rendering: pixelated; }
+.asset-preview-item strong { align-self: end; font-weight: 600; }
+.asset-preview-item span { color: #c3cad4; font-size: 12px; }
 #asset-collider-preview { display: block; width: min(100%, 480px); height: auto; touch-action: none; image-rendering: pixelated; background: repeating-conic-gradient(#404650 0% 25%, #272b32 0% 50%) 0 / 16px 16px; }
 .collider-edit-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .collider-edit-actions .button { padding: 5px 8px; }
