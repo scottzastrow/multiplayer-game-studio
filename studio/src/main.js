@@ -152,6 +152,7 @@ const state = {
   selectedId: null,
   selectedIds: new Set(),
   colliderEditMode: false,
+  heatEditMode: false,
   selectedColliderId: null,
   inspectedDecoration: null,
   sections: [],
@@ -515,6 +516,7 @@ function setSelection(ids, preferredId = null) {
   state.selectedId = preferredId && state.selectedIds.has(preferredId)
     ? preferredId : [...state.selectedIds].at(-1) ?? null;
   if ([...state.selectedIds].sort().join(",") !== previous || state.selectedIds.size !== 1) {
+    state.heatEditMode = false;
     state.colliderEditMode = false;
     state.selectedColliderId = null;
   }
@@ -1247,6 +1249,49 @@ function heatBackgroundChoices() {
   });
 }
 
+function editingHeat(object) {
+  return Boolean(state.tool === "select" && state.selectedIds.size === 1 && object?.heatField &&
+    !object.scrollingBackground && isSelectable(object) &&
+    (state.heatEditMode || ASSET_CATALOG[object.assetId].heatFieldTool));
+}
+
+function linkHeatField(field, target, before) {
+  // Keep independently health-enabled targets and their identity.
+  if (field.health) {
+    commitDocument(replaceObject(state.document, field.id, {
+      heatField: { ...field.heatField, sourceAssetId: target.assetId }
+    }), before);
+    setStatus("Heat source assigned. The field retains its own health.");
+  } else {
+    commitDocument(generic.attachHeat(state.document, target, field), before);
+    startHeatEdit(target);
+  }
+}
+
+function startHeatEdit(object) {
+  setSelection([object.id], object.id);
+  state.tool = "select";
+  state.preview = state.paintCursor = null;
+  state.colliderEditMode = false;
+  state.selectedColliderId = null;
+  state.heatEditMode = !ASSET_CATALOG[object.assetId].heatFieldTool;
+  refreshChrome();
+  render();
+  setStatus(state.heatEditMode
+    ? "Heat attached to " + ASSET_CATALOG[object.assetId].label + ". Drag the orange handles to resize heat. Esc finishes editing."
+    : "Choose Source artwork in the Inspector, or drag this field over an imported PNG or GIF.");
+}
+
+function setHeatRect(object, rect) {
+  const { x, y, width, height } = rect;
+  if (ASSET_CATALOG[object.assetId].heatFieldTool) {
+    return { ...object, transform: { x, y }, size: { width, height } };
+  }
+  const bounds = objectBounds(object);
+  const area = { x: x - bounds.x, y: y - bounds.y, width, height };
+  return { ...object, heatField: { ...object.heatField, area } };
+}
+
 function updateHeatInspector(object, asset) {
   const genericModel = state.model === generic.MODEL;
   $("#heat-inspector").hidden = !genericModel;
@@ -1288,12 +1333,22 @@ function updateHeatInspector(object, asset) {
   $("#heat-attach").checked = Boolean(object.heatField);
   $("#heat-field-settings").hidden = !object.heatField;
   $("#heat-source-control").hidden = !standalone;
+  $("#heat-attached-source").hidden = standalone;
+  $("#heat-attached-source").textContent = object.tilePaint ? "Source is this tiled platform." : "Source is " + asset.label + ".";
   select("#heat-source", Object.entries(ASSET_CATALOG).filter(([, definition]) => definition.imported)
     .map(([value, definition]) => ({ value, label: definition.label })),
   object.heatField?.sourceAssetId, "Choose imported PNG/GIF artwork (required)");
   $("#heat-peak-dps").value = String(object.heatField?.peakDamagePerSecond ?? 25);
-  $("#heat-size-controls").hidden = !standalone;
-  const bounds = objectBounds(object);
+  const target = standalone ? generic.underlyingArtwork(state.document, object, ASSET_CATALOG, isSelectable) : null;
+  $("#heat-link").hidden = !target;
+  if (target) $("#heat-link").textContent = (object.health ? "Use source from " : "Attach to ") + ASSET_CATALOG[target.assetId].label;
+  $("#edit-heat").hidden = standalone || Boolean(object.scrollingBackground);
+  $("#edit-heat").textContent = editingHeat(object) ? "Done Editing Heat" : "Edit Heat Area";
+  $("#edit-heat").setAttribute("aria-pressed", String(editingHeat(object)));
+  $("#heat-fit").hidden = !object.heatField?.area;
+  $("#heat-edit-help").hidden = !editingHeat(object);
+  $("#heat-size-controls").hidden = Boolean(object.scrollingBackground);
+  const bounds = generic.heatAreaBounds(object, objectBounds(object));
   $("#heat-width").value = String(bounds.width);
   $("#heat-height").value = String(bounds.height);
   $("#object-health").checked = object.type === "spawn" || Boolean(object.health);
@@ -1314,6 +1369,7 @@ function changeHeatSetting(id) {
     if (id === "scrolling-background") {
       if ($("#scrolling-background").checked) {
         if (state.sections.length !== 1 || levelBoundary()) throw new Error("Use one section and reset any custom boundary first.");
+        if (object.heatField?.area) throw new Error("Fit Heat to Artwork before making this the scrolling background.");
         if (placementColliders(object).length) throw new Error("Use a decorative background. Remove its colliders first.");
         updated.scrollingBackground = true;
       } else {
@@ -1347,15 +1403,21 @@ function changeHeatSetting(id) {
       else delete updated.heatField;
     } else if (id === "heat-source") updated.heatField.sourceAssetId = $("#heat-source").value || null;
     else if (id === "heat-peak-dps") updated.heatField.peakDamagePerSecond = number("heat-peak-dps");
-    else if (id === "heat-width" || id === "heat-height") updated.size = {
-      width: number("heat-width"), height: number("heat-height")
-    };
+    else if (id === "heat-fit") delete updated.heatField.area;
+    else if (id === "heat-width" || id === "heat-height") {
+      const rect = generic.heatAreaBounds(object, objectBounds(object));
+      Object.assign(updated, setHeatRect(object, { ...rect, width: number("heat-width"), height: number("heat-height") }));
+    }
     else if (id === "object-health") {
       if ($("#object-health").checked) updated.health = { maxHp: 100 };
       else delete updated.health;
     } else if (id === "object-max-hp") updated.health = { maxHp: number("object-max-hp") };
     commitDocument({ ...state.document, objects: state.document.objects.map(candidate =>
       candidate.id === object.id ? updated : candidate) });
+    if (id === "heat-attach" || id === "heat-fit") {
+      if (updated.heatField && !updated.scrollingBackground) return startHeatEdit(updated);
+      state.heatEditMode = false;
+    }
     if (id === "scrolling-background") {
       if (updated.scrollingBackground) fitPanorama(startPanel());
       else { state.zoom = Math.max(0.25, state.zoom); centerCamera(); refreshChrome(); }
@@ -1634,11 +1696,12 @@ function selectObject(id, { reveal = false } = {}) {
 
 function setTool(tool) {
   if (tool === "fill" || state.tool === "fill") traceFill("tool-request", { requested: tool });
-  if ((state.fillPreview || state.boundaryDraft || ["brush", "tile-paint", "fill", "boundary-grid", "boundary-polygon"].includes(state.pointerMode)) &&
+  if ((state.fillPreview || state.boundaryDraft || ["brush", "tile-paint", "fill", "heat-edit", "boundary-grid", "boundary-polygon"].includes(state.pointerMode)) &&
       tool !== state.tool) {
     setStatus("Apply or cancel the pending tool preview before changing tools.", true);
     return;
   }
+  state.heatEditMode = false;
   state.tool = ["paint", "tile-paint", "fill", "boundary"].includes(tool) ? tool : "select";
   if (state.tool === "tile-paint") {
     state.colliderEditMode = false;
@@ -1855,7 +1918,11 @@ function drawMap() {
     context.restore();
   }
   const selectedPng = selectedObjects().length === 1 ? selectedObject() : null;
-  if (state.tool === "select" && !state.colliderEditMode && selectedPng && !selectedPng.scrollingBackground && isSelectable(selectedPng) &&
+  if (editingHeat(selectedPng)) {
+    const rect = generic.heatAreaBounds(selectedPng, objectBounds(selectedPng));
+    drawColliderBox(context, { ...rect, x: activeOrigin.x + rect.x, y: activeOrigin.y + rect.y },
+      { heat: true, selected: true, zoom: state.zoom });
+  } else if (state.tool === "select" && !state.colliderEditMode && selectedPng && !selectedPng.scrollingBackground && isSelectable(selectedPng) &&
       isEditablePng(ASSET_CATALOG[selectedPng.assetId])) {
     const bounds = objectBounds(selectedPng);
     const handles = artworkHandles(selectedPng, bounds);
@@ -1893,7 +1960,11 @@ function drawMap() {
     drawColliderBox(context, { ...plan.collision, x: bounds.x, y: bounds.y }, { zoom: state.zoom });
   }
   const preview = state.preview;
-  if (preview) {
+  if (preview?.heatTarget) {
+    const rect = generic.heatAreaBounds(preview.heatTarget, objectBounds(preview.heatTarget));
+    drawColliderBox(context, { ...rect, x: activeOrigin.x + rect.x, y: activeOrigin.y + rect.y },
+      { heat: true, zoom: state.zoom });
+  } else if (preview) {
     const bounds = drawAsset(context, state.artwork, preview.assetId, {
       x: activeOrigin.x + preview.transform.x, y: activeOrigin.y + preview.transform.y
     }, { alpha: 0.65 });
@@ -2186,9 +2257,14 @@ function placementProblem(assetId, transform) {
   return null;
 }
 
+function heatTargetAt(point) {
+  return hitTest(state.document, point, o => isSelectable(o) && ASSET_CATALOG[o.assetId].imported);
+}
+
 function previewAt(assetId, point) {
   const transform = placementTransform(assetId, point);
-  return { assetId, transform, problem: placementProblem(assetId, transform) };
+  const heatTarget = ASSET_CATALOG[assetId].heatFieldTool ? heatTargetAt(point) : null;
+  return { assetId, transform, heatTarget, problem: heatTarget ? null : placementProblem(assetId, transform) };
 }
 
 function previewAtWorld(assetId, point) {
@@ -2212,12 +2288,19 @@ function placeFromPreview(preview) {
     setStatus(preview.problem, true);
     return;
   }
+  if (preview.heatTarget) {
+    const target = preview.heatTarget;
+    if (!target.heatField) commitDocument(generic.attachHeat(state.document, target));
+    startHeatEdit(target);
+    return;
+  }
   const asset = ASSET_CATALOG[preview.assetId];
   const layer = OBJECT_TYPES[asset.type].layer;
   const order = Math.max(-1, ...state.document.objects.filter(object => object.layer === layer)
     .map(object => object.order)) + 1;
   const object = createDesignObject(nextObjectId(preview.assetId), preview.assetId, preview.transform, order);
   commitDocument({ ...state.document, objects: [...state.document.objects, object] });
+  if (asset.heatFieldTool) return startHeatEdit(object);
   setSelection([object.id], object.id);
   refreshChrome();
   const note = asset.play === "editor-only" ? " Editor only — no gameplay yet." :
@@ -2231,6 +2314,7 @@ function armPlace(assetId) {
     setStatus("Finish or cancel the current edit before changing assets.", true);
     return;
   }
+  state.heatEditMode = false;
   state.placeAssetId = assetId;
   state.paintCursor = null;
   if (state.tool !== "fill") state.tool = "paint";
@@ -2566,6 +2650,13 @@ function pointerDown(event) {
     event.preventDefault();
     return;
   }
+  if (!event.shiftKey && editingHeat(selectedObject())) {
+    const section = activeSection(), object = selectedObject();
+    const origin = sectionOrigin(section.gridX, section.gridY);
+    const point = { x: worldPoint.x - origin.x, y: worldPoint.y - origin.y };
+    if (beginHeatEdit(object, point, event)) return;
+    state.heatEditMode = false;
+  }
   if (state.tool === "select" && !event.shiftKey && state.selectedIds.size === 1 &&
       (state.colliderEditMode || selectedObject()?.type === "collision")) {
     const object = selectedObject(), asset = object && ASSET_CATALOG[object.assetId];
@@ -2656,7 +2747,7 @@ function pointerDown(event) {
       return;
     }
     placeFromPreview(previewAt(state.placeAssetId, point));
-    state.preview = previewAt(state.placeAssetId, point);
+    state.preview = state.tool === "paint" ? previewAt(state.placeAssetId, point) : null;
     render();
     return;
   }
@@ -2701,6 +2792,7 @@ function pointerDown(event) {
   } else {
     setSelection(state.selectedIds, object.id);
   }
+  if (!event.shiftKey && editingHeat(object) && beginHeatEdit(object, point, event)) return;
   if (!event.shiftKey && state.selectedIds.size === 1 &&
       (object.type === "collision" || isEditablePng(ASSET_CATALOG[object.assetId]))) {
     if (beginColliderEdit(object, point, event)) return;
@@ -2764,8 +2856,8 @@ function pointerMove(event) {
     render();
     return;
   }
-  if (state.pointerMode === "collider-edit") {
-    updateColliderEdit(point);
+  if (state.pointerMode === "heat-edit" || state.pointerMode === "collider-edit") {
+    updateBoxEdit(point);
     return;
   }
   if (state.pointerMode === "png-resize") {
@@ -2861,6 +2953,19 @@ function updatePngResize(worldPoint) {
   refreshChrome({ structure: false });
 }
 
+function beginHeatEdit(object, point, event) {
+  const rect = generic.heatAreaBounds(object, objectBounds(object));
+  const mode = colliderDragMode(rect, point, Math.min(6 / state.zoom, rect.width / 4, rect.height / 4));
+  if (!mode) return false;
+  state.pointerMode = "heat-edit";
+  state.pointerStart = { before: state.document, object, rect, mode, point, bounds: { x: 0, y: 0, ...mapBounds() } };
+  canvas.setPointerCapture(event.pointerId);
+  refreshChrome({ structure: false });
+  render();
+  event.preventDefault();
+  return true;
+}
+
 function beginColliderEdit(object, point, event) {
   const candidates = placementColliders(object).reverse()
     .map(box => ({ box, mode: colliderDragMode(box, point,
@@ -2869,6 +2974,7 @@ function beginColliderEdit(object, point, event) {
   const selected = candidates.find(candidate => candidate.box.id === state.selectedColliderId);
   const collider = selected ?? candidates.find(candidate => candidate.mode.kind === "resize") ?? candidates[0];
   if (!collider) return false;
+  state.heatEditMode = false;
   state.colliderEditMode = object.type !== "collision";
   state.selectedColliderId = collider.box.id;
   state.pointerMode = "collider-edit";
@@ -2884,14 +2990,14 @@ function beginColliderEdit(object, point, event) {
   return true;
 }
 
-function updateColliderEdit(worldPoint) {
+function updateBoxEdit(worldPoint) {
   const start = state.pointerStart;
   const section = activeSection();
   if (!start || !section) return;
   const origin = sectionOrigin(section.gridX, section.gridY);
   const localPoint = { x: worldPoint.x - origin.x, y: worldPoint.y - origin.y };
   const delta = { x: Math.round(localPoint.x - start.point.x), y: Math.round(localPoint.y - start.point.y) };
-  if (start.object.tilePaint && state.snap && start.mode.kind === "resize") {
+  if (state.pointerMode !== "heat-edit" && start.object.tilePaint && state.snap && start.mode.kind === "resize") {
     // Snap dimensions, keeping the opposite edge fixed. Translation remains pixel-precise.
     for (const [axis, side] of [["x", "width"], ["y", "height"]]) {
       const dir = start.mode.direction[axis];
@@ -2910,7 +3016,8 @@ function updateColliderEdit(worldPoint) {
     refreshChrome({ structure: false });
     return;
   }
-  const updated = replacePlacementCollider(start.object, start.colliderId, rect);
+  const updated = state.pointerMode === "heat-edit" ? setHeatRect(start.object, rect)
+    : replacePlacementCollider(start.object, start.colliderId, rect);
   try {
     state.document = validateFloorDocument(replaceObject(start.before, start.object.id, updated));
     start.error = null;
@@ -2976,8 +3083,21 @@ function pointerUp(event) {
     } else if (error) {
       setStatus(`PNG resize rejected: ${error}`, true);
     }
+  } else if (state.pointerMode === "heat-edit") {
+    if (event) updateBoxEdit(worldPointFromClient(event.clientX, event.clientY));
+    const { before, error, object, mode } = state.pointerStart;
+    if (state.document !== before) {
+      const field = state.document.objects.find(item => item.id === object.id);
+      const target = mode.kind === "move" && ASSET_CATALOG[object.assetId].heatFieldTool &&
+        generic.underlyingArtwork(state.document, field, ASSET_CATALOG, isSelectable);
+      if (target) linkHeatField(field, target, before);
+      else {
+        pushUndo(before);
+        setStatus("Heat area updated. Artwork and colliders are unchanged. Save to persist.");
+      }
+    } else if (error) setStatus("Heat area edit rejected. " + error, true);
   } else if (state.pointerMode === "collider-edit") {
-    if (event) updateColliderEdit(worldPointFromClient(event.clientX, event.clientY));
+    if (event) updateBoxEdit(worldPointFromClient(event.clientX, event.clientY));
     const { before, error } = state.pointerStart;
     if (state.document !== before) {
       pushUndo(before);
@@ -3321,8 +3441,9 @@ function cancelFill() {
 
 function cancelPointerGesture() {
   if (state.tool === "fill") traceFill("pointer-cancel", { rectangle: state.pointerStart?.rectangle ?? null });
-  const mode = state.pointerStart?.mode;
-  if (mode === "png-resize") state.document = state.pointerStart.before;
+  const mode = state.pointerMode;
+  if (mode === "png-resize" || mode === "heat-edit") state.document = state.pointerStart.before;
+  if (mode === "heat-edit") setStatus("Heat area edit cancelled.");
   state.paintCursor = null;
   state.pointerMode = null;
   state.pointerStart = null;
@@ -3857,19 +3978,20 @@ async function play() {
   $("#play-loading").hidden = false;
   refreshChrome({ structure: false });
   try {
+    const playSections = (state.sections.length ? state.sections : [{ document: state.document }]).map(section => {
+      const draft = section.sectionId === state.activeSectionId ? state.document : section.document;
+      return { ...section, document: state.model === generic.MODEL ? generic.resolveHeatOverlays(draft, ASSET_CATALOG) : draft };
+    });
     if (state.model === generic.MODEL) {
-      playArtwork = await prepareHeatArtwork(
-        state.sections.length ? state.sections : [{ document: state.document }], ASSET_CATALOG, state.artwork);
+      playArtwork = await prepareHeatArtwork(playSections, ASSET_CATALOG, state.artwork);
     }
     if (play.run !== preparation) return;
     if (usesConnectedPreview()) {
-      connected = createConnectedPreview(state.sections.map(section => ({
-        ...section, document: section.sectionId === state.activeSectionId ? state.document : section.document
-      })), { mapId: state.identity.mapId, model: state.model, assetCatalog: ASSET_CATALOG,
+      connected = createConnectedPreview(playSections, { mapId: state.identity.mapId, model: state.model, assetCatalog: ASSET_CATALOG,
         rootDocument: rootSection()?.document, interactionState, playerIndex: state.artworkPlayerIndex,
         artwork: playArtwork });
     } else {
-      design = validateFloorDocument(structuredClone(state.document));
+      design = validateFloorDocument(structuredClone(playSections[0].document));
       const problems = playStartProblems(design);
       if (problems.length) throw new Error(problems.join(" "));
     }
@@ -4146,7 +4268,7 @@ function configureEvents() {
       return;
     }
     if ((state.fillPreview || state.boundaryDraft ||
-        ["brush", "tile-paint", "fill", "boundary-grid", "boundary-polygon"].includes(state.pointerMode)) &&
+        ["brush", "tile-paint", "fill", "heat-edit", "boundary-grid", "boundary-polygon"].includes(state.pointerMode)) &&
         event.code !== "Escape") {
       if (event.code === "Tab" || (event.target instanceof Element && ["Enter", "Space"].includes(event.code) &&
           (event.target === $("#play-limitation-close") ||
@@ -4194,12 +4316,18 @@ function configureEvents() {
         cancelBoundaryPreview();
         return;
       }
-      if (["brush", "tile-paint", "fill"].includes(state.pointerMode)) {
+      if (["brush", "tile-paint", "fill", "heat-edit"].includes(state.pointerMode)) {
         cancelPointerGesture();
         return;
       }
       if (state.fillPreview) {
         cancelFill();
+        return;
+      }
+      if (state.heatEditMode) {
+        state.heatEditMode = false;
+        refreshChrome({ structure: false });
+        render();
         return;
       }
       if (state.colliderEditMode) {
@@ -4222,7 +4350,11 @@ function configureEvents() {
     if ((event.code === "Delete" || event.code === "Backspace") && state.selectedIds.size &&
         event.target === canvas && document.activeElement === canvas) {
       event.preventDefault();
-      if (state.colliderEditMode) removeSelectedCollider();
+      if (state.pointerMode === "heat-edit") return;
+      if (state.heatEditMode && editingHeat(selectedObject())) {
+        $("#heat-attach").checked = false;
+        changeHeatSetting("heat-attach");
+      } else if (state.colliderEditMode) removeSelectedCollider();
       else deleteSelected();
     }
   });
@@ -4480,6 +4612,22 @@ function configureEvents() {
       moveSelectedTo({ ...object.transform, [axis]: value });
     });
   }
+  $("#edit-heat").addEventListener("click", () => {
+    const object = selectedObject();
+    if (!object?.heatField || !isSelectable(object) || state.pointerMode || isPlaying()) return;
+    if (!editingHeat(object)) return startHeatEdit(object);
+    state.heatEditMode = false;
+    refreshChrome({ structure: false });
+    render();
+    setStatus("Heat area editing finished.");
+  });
+  $("#heat-link").addEventListener("click", () => {
+    const field = selectedObject();
+    if (!field || !isSelectable(field) || state.pointerMode || isPlaying()) return;
+    const target = generic.underlyingArtwork(state.document, field, ASSET_CATALOG, isSelectable);
+    if (target) linkHeatField(field, target, state.document);
+  });
+  $("#heat-fit").addEventListener("click", () => changeHeatSetting("heat-fit"));
   $("#edit-colliders").addEventListener("click", () => {
     const object = selectedObject(), asset = object && ASSET_CATALOG[object.assetId];
     if (!isEditablePng(asset) || isPlaying()) return;
@@ -4606,6 +4754,7 @@ function addAttachedCollider() {
     id, x: bounds.x - object.transform.x, y: bounds.y - object.transform.y,
     width: bounds.width, height: bounds.height
   }];
+  state.heatEditMode = false;
   state.colliderEditMode = true;
   state.selectedColliderId = id;
   try {

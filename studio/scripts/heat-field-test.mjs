@@ -95,6 +95,45 @@ function entitiesAt(x, grounded = false) {
     state: { hp: 100, maxHp: 100, grounded } };
   return { values: () => [entity], update(_id, update) { Object.assign(entity, update(entity)); } };
 }
+// A dropped field belongs to one placement, regardless of how many solid
+// boxes it owns. A legacy source-free overlay can be recovered without saving.
+{
+  const level = structuredClone(design);
+  const rock = level.objects.at(-1);
+  delete rock.heatReceiver;
+  const overlay = generic.createDesignObject("unassigned", "generic-heat-field", { x: 992, y: 1024 }, 9, catalog);
+  overlay.heatField.peakDamagePerSecond = 17;
+  level.objects.push(overlay);
+  const before = structuredClone(level);
+  assert.equal(generic.underlyingArtwork(level, overlay, catalog), rock);
+  assert.equal(generic.underlyingArtwork(level, overlay, catalog, () => false), null);
+  const repaired = generic.resolveHeatOverlays(level, catalog);
+  const target = repaired.objects.at(-1);
+  assert.deepEqual(level, before);
+  assert.equal(repaired.objects.length, level.objects.length - 1);
+  assert.deepEqual(target.heatField, { sourceAssetId: "rock", peakDamagePerSecond: 17 });
+  assert.deepEqual(target.collision, rock.collision);
+  assert.deepEqual(target.attachedColliders, rock.attachedColliders);
+  assert.deepEqual(generic.attachHeat(repaired, target), repaired);
+  const source = { heat: { ...artwork.heat, rock: { frames: [solidFrame(256, 64, [255, 255, 0, 255])], repeatCount: 0 } } };
+  target.heatField.area = { x: 128, y: 0, width: 128, height: 64 };
+  generic.validateFloorDocument(repaired, catalog);
+  const scene = createGenericHeat([{ document: repaired }], catalog, source);
+  for (const x of [1050, 1180]) {
+    const player = entitiesAt(x, true);
+    scene.step(1, player);
+    near(player.values()[0].state.hp, x === 1050 ? 100 : 83);
+  }
+  for (const area of [null, { x: -1000, y: 0, width: 8, height: 8 }, { x: 0, y: 0, width: 0, height: 1 },
+    { x: 0, y: 0, width: 5.5, height: 1 }, { x: 0, y: 0, width: 2, height: 1, extra: true }]) {
+    target.heatField.area = area;
+    assert.throws(() => generic.validateFloorDocument(repaired, catalog), /heat area/i);
+  }
+  overlay.transform = { x: 0, y: 0 };
+  assert.throws(() => generic.resolveHeatOverlays(level, catalog), /unassigned.*Source artwork/);
+  overlay.heatField.sourceAssetId = "explosion";
+  assert.equal(generic.resolveHeatOverlays(level, catalog), level);
+}
 const dtResults = [];
 for (const updates of [1, 30, 120]) {
   const doc = structuredClone(design);
