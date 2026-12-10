@@ -71,6 +71,11 @@ for (const q of ["How do I stop damage on the ice?", "How can I make the ice dam
                  "Can I heat a blue GIF?", "Why is my unlocked floor still stuck?", "How can I lock my floor?", "How can I make blue ice harmless?", "How do I restore deleted terrain?"]) {
   assert.equal(prepareGuide(q,grid).check,undefined,q);
 }
+const sharing = prepareGuide("How can I copy my prompt with the answer?",grid);
+assert.ok(sharing.topics.includes("support"));
+assert.match(sharing.instructions,/Copy and Download TXT under a reply include your prompt and that answer/);
+assert.match(sharing.instructions,/Thread TXT downloads all saved exchanges/);
+assert.ok(!prepareGuide("Can I copy my platform?",grid).topics.includes("support"));
 const follow = prepareGuide("Will it work on blue?",grid,"How do I add a heat field?");
 assert.ok(follow.topics.includes("heat"));
 assert.match(follow.instructions,/Color Based/);

@@ -3229,3 +3229,10 @@ time to the next UTC day. Reading it never reserves a prompt or sends a
 provider request. Verify 90, 91, 99 and 100, day rollover and separate shared
 exhaustion in a disposable workspace with simulated replies. Run
 `npm run studio:assistance:test` for reservation, refusal and reset coverage.
+
+### AI Assistance clipboard and downloads
+
+Copy and Download TXT use the same exchange formatter as Thread TXT. Test
+with two different prompts, including a multiline question. After reopening
+the game, each button should return just its own pair in the original order.
+Thread TXT includes all saved pairs. Exclude unsent drafts and editor metadata.

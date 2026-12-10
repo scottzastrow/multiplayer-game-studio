@@ -50,8 +50,8 @@ code execution or publishing tools. Check advice against the controls in your ga
 - Type below the conversation. **Enter** sends, **Shift + Enter** adds a line.
   **Stop** cancels a reply. Switching tabs keeps your selection and draft.
   Drag the left edge of the open chat to resize it on a desktop.
-- Use **Copy** or **Download TXT** under a completed answer to take it to
-  another assistant. **Thread TXT** downloads the saved conversation.
+- **Copy** and **Download TXT** under a reply include your prompt followed by
+  that answer. **Thread TXT** downloads all saved exchanges in order.
   **Clear** removes it from the active Studio database for this account and game.
 - Sending shares your question and up to two recent exchanges with OpenAI.
   **Include editor context** starts off. Turn it on to share a summary when
@@ -65,7 +65,7 @@ code execution or publishing tools. Check advice against the controls in your ga
   Workspace backups can retain older history.
 - **Daily Usage** tracks your account across all games. The bar fills green
   through 90 prompts, turns yellow at 91 and red at 100. You can still
-  copy answers, draft a question or download a conversation at the limit.
+  copy exchanges, draft a question or download a conversation at the limit.
   Studio shows a separate notice if all users together reach 1,000 prompts.
   Both limits reset at midnight UTC. Clearing a chat leaves usage unchanged.
   One question per account can run at a time. Stopped or failed attempts may count.

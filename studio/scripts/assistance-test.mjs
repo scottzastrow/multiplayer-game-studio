@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { exchangeText } from "../src/assistance-text.js";
 import { createAssistance } from "../extensions/assistance.mjs";
 
 const project = "astraeum-tower";
@@ -61,7 +62,13 @@ assert.ok((await invoke("a","ask","incomplete")).events.at(-1).error);
 const failure = await invoke("a","ask","deny");
 assert.equal(failure.status,503);
 assert.doesNotMatch(JSON.stringify(failure),/private upstream diagnostic/);
-assert.equal((await load("a")).messages.length,2);
+const history = (await load("a")).messages;
+assert.equal(history.length,2);
+assert.equal(exchangeText(history[0]), "You\nHow do Layers work?\n\nAI Assistance\nCafé");
+assert.equal(exchangeText(history[1]), "You\nwait\n\nAI Assistance\nCafé");
+assert.equal(exchangeText({ question: "Line 1\nLine 2", answer: "A\n\nB", context: "private" }),
+  "You\nLine 1\nLine 2\n\nAI Assistance\nA\n\nB");
+console.log("Prompt and answer formatting passed.");
 await invoke("a","clear");
 assert.equal((await load("a")).messages.length,0);
 assert.equal(failure.data.used,4);

@@ -1,3 +1,4 @@
+import { exchangeText } from "./assistance-text.js";
 import markup from "./assistance.html?raw";
 import "./assistance.css";
 import { studioFetch } from "./studio-fetch.js";
@@ -108,16 +109,18 @@ export function mountAssistance(getContext) {
   function render(follow = true) {
     const offset = log.scrollTop;
     output.replaceChildren();
-    for (const { question, answer } of messages) {
-      pair(question, answer);
+    for (const message of messages) {
+      pair(message.question, message.answer);
       const actions = element("div", "", "ai-links");
       const copy = element("button", "Copy"), txt = element("button", "Download TXT");
+      copy.title = "Copy your prompt and this answer";
+      txt.title = "Download your prompt and this answer";
       copy.onclick = async () => {
-        try { await navigator.clipboard.writeText(answer); copy.textContent = "Copied"; }
+        try { await navigator.clipboard.writeText(exchangeText(message)); copy.textContent = "Copied"; }
         catch { copy.textContent = "Use Download TXT"; }
         setTimeout(() => { copy.textContent = "Copy"; }, 2500);
       };
-      txt.onclick = () => download(answer, "Answer");
+      txt.onclick = () => download(exchangeText(message), "Answer");
       actions.append(copy, txt);
       output.append(actions);
     }
@@ -248,7 +251,7 @@ export function mountAssistance(getContext) {
   clear.onclick = () => {
     if (confirm("Clear your saved AI conversation for this game?")) request("clear");
   };
-  save.onclick = () => download(messages.map(m => "You\n" + m.question + "\n\nAI Assistance\n" + m.answer).join("\n\n"), "Thread");
+  save.onclick = () => download(messages.map(exchangeText).join("\n\n"), "Thread");
   for (const button of welcome.querySelectorAll("button")) {
     button.onclick = () => { question.value = button.textContent; sync(); question.focus(); };
   }
