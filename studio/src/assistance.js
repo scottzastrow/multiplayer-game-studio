@@ -62,6 +62,7 @@ export function mountAssistance(getContext) {
   const tabs = [$("inspector-tab"), $("ai-tab")];
   let project, busy, loaded = false, messages = [], scroll = 0;
   const drafts = new Map();
+  let blocked = false, resetTimer, usageVersion = 0;
   resizeHandle(grip);
 
   function showTab(index) {
@@ -75,6 +76,7 @@ export function mountAssistance(getContext) {
     sidebar.classList.toggle("ai-open", inspector.hidden);
     sidebar.scrollTop = index ? 0 : scroll;
     if (index && !loaded && !busy) request("load");
+    else if (index) refreshUsage();
   }
   tabs.forEach((tab,i) => {
     tab.onclick = () => showTab(i);
@@ -92,7 +94,7 @@ export function mountAssistance(getContext) {
     const asking = busy?.action === "ask";
     welcome.hidden = !!messages.length || !!busy || !loaded;
     submit.textContent = asking ? "Stop" : loaded ? "Send" : "Retry";
-    submit.disabled = busy ? !asking : loaded && !question.value.trim();
+    submit.disabled = busy ? !asking : loaded && (blocked || !question.value.trim());
     question.disabled = !loaded || !!busy;
     clear.disabled = !!busy || !messages.length;
     save.disabled = !messages.length;
@@ -122,13 +124,55 @@ export function mountAssistance(getContext) {
     log.scrollTop = follow ? log.scrollHeight : offset;
   }
   function quota(data) {
-    $("ai-quota").textContent = data.shared ? "Studio limit reached" : data.remaining + " left today";
-    $("ai-quota").title = "20 per account, 200 shared. Resets at midnight UTC. Stopped attempts count.";
+    clearTimeout(resetTimer);
+    const bar = $("ai-usage"), notice = $("ai-usage-notice");
+    bar.max = data?.limit ?? 100;
+    bar.value = data?.used ?? 0;
+    const full = bar.value === bar.max;
+    const warning = !full && bar.position > 0.9;
+    bar.dataset.state = full ? "full" : warning ? "warning" : "normal";
+    blocked = full || Boolean(data?.shared);
+    notice.dataset.blocked = String(blocked);
+    notice.textContent = full ? "Daily limit reached. Resets at midnight UTC."
+      : blocked ? "Studio’s shared limit was reached. Resets at midnight UTC."
+      : warning ? "Nearly full. Resets at midnight UTC." : "";
+    notice.hidden = !notice.textContent;
+    if (data?.resetInMs) resetTimer = setTimeout(refreshUsage, data.resetInMs + 250);
+    sync();
   }
+  function post(body, signal) {
+    return studioFetch(import.meta.env.BASE_URL + "api/assistance", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      signal, cache: "no-store", redirect: "error"
+    });
+  }
+  // Refresh only counters. Never reload the conversation or discard a draft.
+  async function refreshUsage() {
+    if (!loaded || pane.hidden || document.hidden) return;
+    if (busy) {
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(refreshUsage, 2000);
+      return;
+    }
+    const version = ++usageVersion;
+    try {
+      const response = await post({ action: "usage", project }, AbortSignal.timeout(8000));
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (version === usageVersion) quota(data);
+    } catch {
+      if (version !== usageVersion) return;
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(refreshUsage, 60000);
+    }
+  }
+  window.addEventListener("focus", refreshUsage);
+  document.addEventListener("visibilitychange", refreshUsage);
   async function request(action) {
     if (busy) return;
     const task = { action, controller: new AbortController(), follow: true };
     busy = task;
+    usageVersion++;
     const asking = action === "ask";
     const prompt = question.value.trim();
     const body = { action, project };
@@ -143,10 +187,7 @@ export function mountAssistance(getContext) {
     }
     try {
       if (asking && $("ai-context").checked) body.context = getContext();
-      const response = await studioFetch(import.meta.env.BASE_URL + "api/assistance", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-        signal: task.controller.signal, cache: "no-store", redirect: "error"
-      });
+      const response = await post(body, task.controller.signal);
       if (busy !== task) return;
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
@@ -154,8 +195,8 @@ export function mountAssistance(getContext) {
         if ([401, 403].includes(response.status)) {
           messages = [];
           loaded = false;
-          $("ai-quota").textContent = "";
-        }
+          quota(null);
+        } else if (data.limit) quota(data);
         task.error = data.error || "Sign into Studio again, then retry.";
         throw new Error();
       }
@@ -175,7 +216,7 @@ export function mountAssistance(getContext) {
           for (const line of lines) {
             const event = JSON.parse(line);
             if (event.error) { task.error = event.error; throw new Error(); }
-            if (event.remaining != null) quota(event);
+            if (event.limit) quota(event);
             if (event.delta) {
               task.follow = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
               answer.append(event.delta);
@@ -199,6 +240,7 @@ export function mountAssistance(getContext) {
         busy = null;
         sync();
         render(task.follow);
+        if (asking && !task.error && question.value) refreshUsage();
         if (asking && !pane.hidden && [document.body, submit].includes(document.activeElement)) question.focus();
       }
     }
@@ -230,8 +272,9 @@ export function mountAssistance(getContext) {
     messages = [];
     question.value = drafts.get(next) ?? "";
     $("ai-context").checked = false;
-    $("ai-quota").textContent = status.textContent = "";
-    sync();
+    status.textContent = "";
+    usageVersion++;
+    quota(null);
     render();
     if (!pane.hidden) request("load");
   } };

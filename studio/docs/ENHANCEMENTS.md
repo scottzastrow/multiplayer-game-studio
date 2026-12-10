@@ -818,3 +818,10 @@ and warning summaries and focused checks for common setup mistakes. Run
 `npm run studio:assistance:test` for simulated advice and a one-second blue
 platform physics comparison. The summary cannot diagnose arbitrary maps or
 certify export. No game writes, API additions or Engine migration.
+
+### AI Assistance Daily Usage
+
+Studio-only change on `feat/ai-daily-usage` over `ea8ff3b`, kit 0.6.0 at
+`0a721fbe79d9`. An accessible progress bar shows personal usage across games.
+Shared exhaustion has a separate message. Existing daily counts, saved threads
+and game data require no migration. See `npm run studio:assistance:test`.

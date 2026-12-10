@@ -63,9 +63,12 @@ code execution or publishing tools. Check advice against the controls in your ga
   and secrets. Studio saves up to 20 completed
   exchanges per account and game separately from level saves and game ZIPs.
   Workspace backups can retain older history.
-- Limits reset at midnight UTC. Each account can send up to 20 requests a day,
-  subject to 200 shared across Studio. One question per account can run at a time.
-  A stopped or failed request may already have counted.
+- **Daily Usage** tracks your account across all games. The bar fills green
+  through 90 prompts, turns yellow at 91 and red at 100. You can still
+  copy answers, draft a question or download a conversation at the limit.
+  Studio shows a separate notice if all users together reach 1,000 prompts.
+  Both limits reset at midnight UTC. Clearing a chat leaves usage unchanged.
+  One question per account can run at a time. Stopped or failed attempts may count.
 
 For selected questions about heat, locked terrain, flying game export and
 long platforms, Studio checks the completed answer before displaying it.

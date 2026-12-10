@@ -115,7 +115,7 @@ export const features = {
     where: "Save Level, Play and AI Assistance",
     steps: "Preserve unsaved edits on an error. Ask for the specific warning without secrets. Check missing or blocked starts and collision boxes when Play fails. Never recommend reloading an unsaved draft.",
     combines: "Copy or Download TXT under an answer. Thread TXT downloads saved exchanges. Include editor context is optional.",
-    limit: "AI provides guidance only. One active request per account, 20 per account and 200 shared per day, reset at midnight UTC. Failed or stopped attempts can count.",
+    limit: "AI provides guidance only. One active request per account, 100 prompts per account and 1,000 shared per day. Daily Usage shows personal usage. Green through 90%, yellow above 90%, red at full. Limits reset at midnight UTC. Failed or stopped attempts can count.",
     engine: "Saving a draft is separate from exporting or publishing."
   }
 };
