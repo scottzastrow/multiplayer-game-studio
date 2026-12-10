@@ -832,3 +832,10 @@ Studio `fix/ai-copy-prompt` over `d0fe0c6`, kit 0.6.0 at `0a721fbe79d9`.
 The existing saved messages provide both parts of each exchange. Copy and
 Download TXT work locally without another prompt or a data migration.
 Run `npm run studio:assistance:test` for formatting and guidance checks.
+
+### Open AI Assistance by default
+
+Hosted Studio `feat/ai-default-tab` over `9e391c0`, kit 0.6.0 at `0a721fbe79d9`.
+The shared sidebar opens the current game's conversation on page load.
+Inspector remains available in the same tab bar. No Engine or local Vite
+change. Run `npm run studio:assistance:test` for startup checks.

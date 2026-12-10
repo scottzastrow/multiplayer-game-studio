@@ -112,7 +112,7 @@ export const features = {
   },
   support: {
     editors: all, match: /\b(?:error|fail\w*|save\w*|broken|invalid|stuck|start\w*|undo|help|assistance|thread|txt|quota|clipboard|copy my (?:prompt|question))\b/i,
-    where: "Save Level, Play and AI Assistance",
+    where: "Save Level, Play and AI Assistance. Hosted Studio opens AI Assistance by default. Select Inspector beside it to edit objects. Opening the tab uses no prompts.",
     steps: "Preserve unsaved edits on an error. Ask for the specific warning without secrets. Check missing or blocked starts and collision boxes when Play fails. Never recommend reloading an unsaved draft.",
     combines: "Copy and Download TXT under a reply include your prompt and that answer. Thread TXT downloads all saved exchanges in order. Include editor context is optional.",
     limit: "AI provides guidance only. One active request per account, 100 prompts per account and 1,000 shared per day. Daily Usage shows personal usage. Green through 90%, yellow above 90%, red at full. Limits reset at midnight UTC. Failed or stopped attempts can count.",

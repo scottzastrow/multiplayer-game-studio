@@ -1,8 +1,8 @@
 <div class="panel-title ai-tabs" role="tablist" aria-label="Studio tools">
-  <button type="button" id="inspector-tab" role="tab" aria-selected="true" aria-controls="inspector-panel">Inspector</button>
-  <button type="button" id="ai-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="ai-panel">AI Assistance</button>
+  <button type="button" id="inspector-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="inspector-panel">Inspector</button>
+  <button type="button" id="ai-tab" role="tab" aria-selected="true" aria-controls="ai-panel">AI Assistance</button>
 </div>
-<section id="ai-panel" role="tabpanel" aria-labelledby="ai-tab" hidden>
+<section id="ai-panel" role="tabpanel" aria-labelledby="ai-tab">
   <div class="ai-bar">
     <label id="ai-quota" for="ai-usage" title="Your daily prompt usage resets at midnight UTC. Stopped attempts can count.">
       Daily Usage
@@ -38,4 +38,4 @@
     </details>
   </div>
 </section>
-<div id="ai-grip" role="separator" aria-label="Resize AI Assistance" aria-orientation="vertical" tabindex="0" hidden></div>
+<div id="ai-grip" role="separator" aria-label="Resize AI Assistance" aria-orientation="vertical" tabindex="0"></div>

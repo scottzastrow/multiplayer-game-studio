@@ -279,6 +279,7 @@ export function mountAssistance(getContext) {
     usageVersion++;
     quota(null);
     render();
-    if (!pane.hidden) request("load");
+    // Use the template default on startup and the user's selection on later switches.
+    showTab(tabs.findIndex(tab => tab.getAttribute("aria-selected") === "true"));
   } };
 }

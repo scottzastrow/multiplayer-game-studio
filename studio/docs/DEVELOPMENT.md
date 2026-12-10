@@ -3236,3 +3236,11 @@ Copy and Download TXT use the same exchange formatter as Thread TXT. Test
 with two different prompts, including a multiline question. After reopening
 the game, each button should return just its own pair in the original order.
 Thread TXT includes all saved pairs. Exclude unsent drafts and editor metadata.
+
+### Hosted sidebar startup
+
+The selected tab in `src/assistance.html` sets the initial view. After the
+editor supplies a project ID, `switchProject` applies that selection through
+the normal tab handler. Later in-page project changes respect the user's tab.
+In an isolated hosted session, check one history load on opening, zero
+provider calls, arrow-key navigation and Inspector access if history fails.
