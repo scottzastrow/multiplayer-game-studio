@@ -45,7 +45,7 @@ assert.equal(calls, 0);
 const first = await invoke("a","ask","How do Layers work?", {
   account: "b", context: { editor: "generic-grid-v1", terrainLocked: true, filename: "PRIVATE" }
 });
-assert.deepEqual(first.events, [{ remaining: 19, shared: false }, { delta: "Café" }, { done: true }]);
+assert.deepEqual(first.events, [{ used: 1, limit: 100, remaining: 99, shared: false, resetInMs: 86400000 }, { delta: "Café" }, { done: true }]);
 assert.match(last.instructions, /Layers/);
 assert.match(last.input[0].content, /terrainLocked/);
 assert.doesNotMatch(JSON.stringify(last), /PRIVATE|simulated/);
@@ -64,18 +64,45 @@ assert.doesNotMatch(JSON.stringify(failure),/private upstream diagnostic/);
 assert.equal((await load("a")).messages.length,2);
 await invoke("a","clear");
 assert.equal((await load("a")).messages.length,0);
-assert.equal((await load("a")).remaining,16);
-for (let i=0; i<16; i++) assert.equal((await invoke("a","ask","Tile Paint")).status,200);
+assert.equal(failure.data.used,4);
+assert.equal((await load("a")).remaining,96);
+const usage = async account => (await invoke(account,"usage")).data;
+assert.equal((await usage("a")).used,4);
+assert.equal((await usage("a")).messages,undefined);
+assert.equal(calls,4);
+for (let used=5; used<=100; used++) {
+  const result = await invoke("a","ask","Tile Paint");
+  assert.equal(result.status,200);
+  assert.equal(result.events[0].used,used);
+  assert.equal(result.events[0].remaining,100-used);
+}
 assert.equal(last.input.length,5);
-assert.equal((await invoke("a","ask","another",{project:"other"})).status,429);
-for (let i=0; i<180; i++) assert.equal((await invoke("user-"+Math.floor(i/20),"ask","help")).status,200);
-assert.equal((await invoke("new","ask","test")).status,429);
-assert.equal(calls,200);
-clock += 86400000;
-assert.equal((await load("a")).remaining,20);
+const personal = await invoke("a","ask","another",{project:"other"});
+assert.equal(personal.status,429);
+assert.equal(personal.data.used,100);
+assert.equal(personal.data.shared,false);
+assert.equal(calls,100);
+for (let i=0; i<899; i++) {
+  assert.equal((await invoke("user-"+Math.floor(i/100),"ask","help")).status,200);
+}
+const fresh = await usage("new");
+assert.equal(fresh.remaining,1);
+assert.equal(fresh.used,0);
+assert.equal(fresh.shared,false);
+assert.equal((await invoke("user-8","ask","last")).status,200);
+const shared = await invoke("new","ask","test");
+assert.equal(shared.status,429);
+assert.equal(shared.data.shared,true);
+assert.equal(shared.data.used,0);
+assert.equal(calls,1000);
+clock += 86399999;
+assert.equal((await usage("a")).resetInMs,1);
+clock++;
+assert.deepEqual(await usage("a"),{used:0,limit:100,remaining:100,shared:false,resetInMs:86400000});
+assert.equal((await load("a")).remaining,100);
 await invoke("user-0","ask","next day");
 const thread = (await load("user-0")).messages;
 assert.equal(thread.length,20);
 assert.equal(thread.at(-1).question,"next day");
 service.close();
-console.log("AI Assistance passed with simulated streaming, isolation, clear, error handling, quotas and reset.");
+console.log("AI Assistance passed with simulated streaming, isolation, clear, error handling, Daily Usage, 100 per account, 1000 shared and midnight reset.");

@@ -4,10 +4,14 @@
 </div>
 <section id="ai-panel" role="tabpanel" aria-labelledby="ai-tab" hidden>
   <div class="ai-bar">
-    <span id="ai-quota"></span>
+    <label id="ai-quota" for="ai-usage" title="Your daily prompt usage resets at midnight UTC. Stopped attempts can count.">
+      Daily Usage
+      <progress id="ai-usage" max="100" value="0" aria-label="Daily Usage"></progress>
+    </label>
     <button type="button" id="ai-download" disabled>Thread TXT</button>
     <button type="button" id="ai-clear" disabled>Clear</button>
   </div>
+  <div id="ai-usage-notice" role="status" hidden></div>
   <div id="ai-log" tabindex="0" aria-label="Conversation">
     <div id="ai-welcome">
       <strong>What are you building?</strong>

@@ -3216,3 +3216,16 @@ Run `npm run studio:assistance:test` with the pinned kit. The CI handoff
 command runs it too. The suite uses simulated provider events and disposable
 local gameplay. It cannot measure live model accuracy. Keep the provider key
 out of tests and use a disposable workspace for authorized browser checks.
+
+### Daily Usage
+
+Hosted Studio counts requests per authenticated account across projects using
+the existing daily SQLite rows. Reserve before contacting the provider.
+The personal allowance is 100 and the shared ceiling is 1,000 per UTC day.
+The latest 20 completed exchanges per game are still kept separately.
+The meter uses account usage and limit, independently of the shared remaining
+capacity. The authenticated usage action returns counters and the server's
+time to the next UTC day. Reading it never reserves a prompt or sends a
+provider request. Verify 90, 91, 99 and 100, day rollover and separate shared
+exhaustion in a disposable workspace with simulated replies. Run
+`npm run studio:assistance:test` for reservation, refusal and reset coverage.

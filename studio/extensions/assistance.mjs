@@ -3,7 +3,7 @@ import { checkedAnswer } from "./assistance-checks.mjs";
 import { prepareGuide } from "./assistance-guide.mjs";
 import { isProjectMapId } from "../project-identity.js";
 
-const perAccount = 20, perServer = 200, historyLimit = 20;
+const perAccount = 100, perServer = 1000, historyLimit = 20;
 
 // The upstream stream uses SSE. Forward only visible text, never the raw
 // event, headers, internal error details or upstream response identifiers.
@@ -39,17 +39,25 @@ export function createAssistance({ path, secret, requestAI = fetch, now = Date.n
     CREATE TABLE IF NOT EXISTS usage(day TEXT, account TEXT, count INTEGER, PRIMARY KEY(day,account));`);
   const history = db.prepare("SELECT question,answer FROM messages WHERE account=? AND project=? ORDER BY id");
   const daily = db.prepare("SELECT coalesce(sum(count),0) AS total,coalesce(sum(count) FILTER(WHERE account=?),0) AS used FROM usage WHERE day=?");
-  function limits(account, day) {
+  function limits(account, timestamp = now()) {
+    const day = new Date(timestamp).toISOString().slice(0, 10);
     const { total, used } = daily.get(account, day);
-    return { remaining: Math.max(0, Math.min(perAccount - used, perServer - total)), shared: total >= perServer };
+    // Keep the personal bar independent of the remaining shared capacity.
+    return {
+      used, limit: perAccount, shared: total >= perServer,
+      remaining: Math.max(0, Math.min(perAccount - used, perServer - total)),
+      resetInMs: 86_400_000 - timestamp % 86_400_000
+    };
   }
 
   async function handle(account, body, response, send) {
-    const fail = (status, error) => send(response, status, { error });
+    const fail = (status, error) => send(response, status, { error, ...limits(account) });
     const { action, project, question, context } = body ?? {};
     if (!isProjectMapId(project)) return fail(400, "Reopen the game to start a chat.");
-    const day = new Date(now()).toISOString().slice(0, 10);
-    const quota = limits(account, day);
+    const timestamp = now();
+    const day = new Date(timestamp).toISOString().slice(0, 10);
+    const quota = limits(account, timestamp);
+    if (action === "usage") return send(response, 200, quota);
     if (action === "load") return send(response, 200, { messages: history.all(account,project), ...quota });
     if (active.has(account)) return fail(409, "A reply is already in progress for this account.");
     if (action === "clear") {
@@ -96,7 +104,7 @@ export function createAssistance({ path, secret, requestAI = fetch, now = Date.n
       }
       response.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8",
         "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no", "X-Content-Type-Options": "nosniff" });
-      emit(limits(account, day));
+      emit(limits(account));
       let answer = "";
       // Hold only focused, checkable replies until validation. Never expose
       // incorrect partial advice or replace an upstream refusal with guidance.
