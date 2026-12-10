@@ -832,6 +832,7 @@ async function load(record, reset = true) {
   const url = new URL(location.href);
   url.searchParams.set("skyriders", record.id || "sample");
   history.replaceState(null, "", url);
+  window.dispatchEvent(new Event("studio-skyriders-project"));
 }
 async function run(work, { preview = false } = {}) {
   if (busy || drag) return;
@@ -851,6 +852,10 @@ async function run(work, { preview = false } = {}) {
   }
   return !failure;
 }
+export const assistanceProject = () => project?.id ?? "astraeum-skyriders";
+export const assistanceContext = () => ({
+  editor: "skyriders", selection: selection == null ? undefined : layerOf(selection)
+});
 export function isCurrent(entry) {
   return !!project && entry.skyriders && (entry.id ?? null) === (project.id ?? null);
 }

@@ -13,6 +13,7 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 
 | Task | Instructions |
 | --- | --- |
+| Ask for guidance in hosted Studio? | [AI Assistance](#ai-assistance) |
 | Install, start or safely stop Studio? | [Root quick start](../README.md#prerequisites-and-setup) |
 | Set up the kit or restore Astraeum data? | [Kit setup and starter-data status](../README.md#prerequisites-and-setup) |
 | Edit Anh’s Skyriders sample? | [Astraeum Skyriders](#astraeum-skyriders) |
@@ -38,6 +39,29 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 | Upload/deploy/play online? | [Actual status](#evidence-and-unfinished-features) |
 | How does the ZIP map to the Engine contract? | [Inspected contracts and Engine handoff](docs/GAME-EXPORT-HANDOFF.md) |
 | Prepare Wednesday's handoff? | [Delivery checklist](docs/DEVELOPMENT.md#wednesday-delivery-checklist) |
+
+## AI Assistance
+
+In the signed-in web editor, choose **AI Assistance** beside **Inspector**.
+Try “Why is my floor locked?” or “Can I export this level with heat?”
+The assistant gives directions and suggests workarounds. It has no editing,
+code execution or publishing tools. Check advice against the controls in your game.
+
+- Type below the conversation. **Enter** sends, **Shift + Enter** adds a line.
+  **Stop** cancels a reply. Switching tabs keeps your selection and draft.
+  Drag the left edge of the open chat to resize it on a desktop.
+- Use **Copy** or **Download TXT** under a completed answer to take it to
+  another assistant. **Thread TXT** downloads the saved conversation.
+  **Clear** removes it from the active Studio database for this account and game.
+- Sending shares your question and up to two recent exchanges with OpenAI.
+  **Include editor context** optionally sends editor, tool, selection type,
+  layer and lock, unresolved collision or heat flags. No artwork or map files
+  are attached. Avoid private data and secrets. Studio saves up to 20 completed
+  exchanges per account and game separately from level saves and game ZIPs.
+  Workspace backups can retain older history.
+- Limits reset at midnight UTC. Each account can send up to 20 requests a day,
+  subject to 200 shared across Studio. One question per account can run at a time.
+  A stopped or failed request may already have counted.
 
 ## First checkout: restore Astraeum
 
@@ -228,6 +252,13 @@ Deletion removes the selected palette entry and preserves the original import
 files and credits.
 
 ## Generic Grid Heat Fields
+
+Drop a Heat Field onto a PNG/GIF placement to reuse the covered artwork, or
+use **Attach Heat Field** in the Inspector. Resize with the heat handles.
+A solid PNG keeps its collider. Choose **Color Based** for the warm pixel
+rules below or **Uniform** for full damage across the field regardless of
+color. Configured background contact heat still applies in either mode.
+The stronger effect applies once on the same object.
 
 These are opt-in **Generic Grid** experiments in local Studio Play, not
 Astraeum behavior or an Engine export/multiplayer feature. Existing artwork

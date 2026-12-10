@@ -1,3 +1,4 @@
+import { createAssistance } from "./extensions/assistance.mjs";
 import { loadStarter } from "./ostrich-starter.mjs";
 import { tmpdir } from "node:os";
 import { mkdtempSync } from "node:fs";
@@ -62,6 +63,17 @@ const MAX_LEVEL_SECTIONS = 16;
 const MAX_ARCHIVED_LEVEL_SECTIONS = 16;
 const MAX_LEVEL_SECTION_SAVE_BYTES = 64_100_000;
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError("STUDIO_API_PORT is invalid.");
+
+async function readJson(request, maximum = 2_000_000) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > maximum) throw new RangeError(`Request exceeds the ${Math.round(maximum / 1_000_000)} MB limit.`);
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
 
 function send(response, status, value) {
   const body = JSON.stringify(value);
@@ -398,17 +410,6 @@ function openWorkspace(databasePath, gamesDirectory) {
       report: JSON.parse(row.report_json),
       createdAt: row.created_at
     }));
-  }
-
-  async function readJson(request, maximum = 2_000_000) {
-    const chunks = [];
-    let length = 0;
-    for await (const chunk of request) {
-      length += chunk.length;
-      if (length > maximum) throw new RangeError(`Request exceeds the ${Math.round(maximum / 1_000_000)} MB limit.`);
-      chunks.push(chunk);
-    }
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   }
 
   function projectExists(projectId) {
@@ -1801,6 +1802,14 @@ const workspacesDirectory = resolve(process.env.STUDIO_WORKSPACES_PATH ?? resolv
 if (!publicOrigin) mkdirSync(dataDirectory, { recursive: true });
 const localWorkspace = publicOrigin ? null : openWorkspace(databasePath, gamesDirectory);
 
+// Hosted Studio uses a systemd credential, separate from the game service.
+const credentials = process.env.CREDENTIALS_DIRECTORY;
+let secret = "";
+if (publicOrigin && credentials) {
+  try { secret = readFileSync(resolve(credentials, "studio-openai"), "utf8").trim(); }
+  catch { console.warn("AI Assistance credential unavailable. Studio will continue without AI."); }
+}
+let assistant;
 const server = createServer(async (request, response) => {
   if (!isLoopback(request.socket.remoteAddress)) {
     send(response, 403, { error: "Studio service accepts loopback connections only." });
@@ -1830,6 +1839,16 @@ const server = createServer(async (request, response) => {
     response.setHeader("X-Studio-Workspace", key);
     const directory = resolve(workspacesDirectory, key);
     mkdirSync(directory, { recursive: true, mode: 0o700 });
+    if (new URL(request.url, publicOrigin).pathname === "/api/assistance") {
+      if (request.method !== "POST") return send(response, 405, { error: "Use POST." });
+      if (!secret) return send(response, 503, { error: "AI Assistance is not configured on this server." });
+      let body;
+      try { body = await readJson(request, 16000); }
+      catch { return send(response, 400, { error: "Invalid request. Try a shorter question." }); }
+      assistant ??= createAssistance({ path: resolve(workspacesDirectory, "assistance.sqlite"), secret });
+      await assistant.handle(key, body, response, send);
+      return;
+    }
     const savedDatabase = resolve(directory, "studio.sqlite");
     try {
       copyFileSync(resolve(root, "starter-data/astraeum/studio.sqlite"), savedDatabase, constants.COPYFILE_EXCL);
@@ -1859,6 +1878,7 @@ server.listen(port, "127.0.0.1", () => {
 
 function close() {
   server.close(() => {
+    assistant?.close();
     localWorkspace?.close();
     process.exit(0);
   });

@@ -1,0 +1,37 @@
+<div class="panel-title ai-tabs" role="tablist" aria-label="Studio tools">
+  <button type="button" id="inspector-tab" role="tab" aria-selected="true" aria-controls="inspector-panel">Inspector</button>
+  <button type="button" id="ai-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="ai-panel">AI Assistance</button>
+</div>
+<section id="ai-panel" role="tabpanel" aria-labelledby="ai-tab" hidden>
+  <div class="ai-bar">
+    <span id="ai-quota"></span>
+    <button type="button" id="ai-download" disabled>Thread TXT</button>
+    <button type="button" id="ai-clear" disabled>Clear</button>
+  </div>
+  <div id="ai-log" tabindex="0" aria-label="Conversation">
+    <div id="ai-welcome">
+      <strong>What are you building?</strong>
+      <p>Ask how a tool works, what you can export, or how to work around a limitation. I can guide you through Studio. You make the edits.</p>
+      <button type="button">Why is the floor locked?</button>
+      <button type="button">How do I use Tile Paint?</button>
+      <button type="button">What can I publish to Engine?</button>
+    </div>
+    <div id="ai-messages"></div>
+  </div>
+  <div class="ai-composer">
+    <div id="ai-status" role="status"></div>
+    <label title="Shares tool, editor, selection type, layer, terrain lock and collision or heat flags. No files or names.">
+      <input type="checkbox" id="ai-context"> Include editor context
+    </label>
+    <textarea id="ai-question" aria-label="Ask about Studio" rows="2" maxlength="2000" placeholder="Ask about Studio…" disabled></textarea>
+    <div class="ai-actions">
+      <span>Shift + Enter for a new line</span>
+      <button type="button" id="ai-send" class="button primary" disabled>Send</button>
+    </div>
+    <details>
+      <summary>Sent to OpenAI · Saved for this game</summary>
+      Your question and up to two recent exchanges go to OpenAI. Optional context adds editor, tool, selection type, layer and lock, collision or heat flags. Studio keeps your last 20 exchanges for this game until cleared. Avoid secrets. Check AI advice before acting.
+    </details>
+  </div>
+</section>
+<div id="ai-grip" role="separator" aria-label="Resize AI Assistance" aria-orientation="vertical" tabindex="0" hidden></div>

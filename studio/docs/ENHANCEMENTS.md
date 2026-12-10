@@ -799,3 +799,13 @@ The operator controls the source, and the browser cannot upload or
 replace a starter. This extends Studio only and requires no Engine API
 or schema change. Local Play and multiplayer export retain their existing
 capabilities. See the operator instructions in DEVELOPMENT.md.
+
+## Hosted help panel
+
+Studio-only feature on `feat/studio-ai-assistance` over `c573e29` with
+kit 0.6.0 / Engine revision `0a721fbe79d9`. Reuses the account boundary and
+Inspector for Astraeum, Generic Grid and Skyriders. The assistance extension
+retrieves operating-guide excerpts, streams plain text and isolates threads
+from game data. See `node studio/scripts/assistance-test.mjs`. No runtime,
+kit, export schema or Engine API changes. AI recommendations are unverified
+until tested. Code generation, editing and automatic publishing are out of scope.
