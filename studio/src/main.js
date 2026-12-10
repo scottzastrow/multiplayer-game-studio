@@ -68,7 +68,7 @@ import {
   playableBoundaryCells,
   validatePlayableBoundaryForSections
 } from "../playable-boundaries.js";
-import { extendTerrainStroke, terrainBrushFootprint,
+import { extendTerrainStroke, terrainBrushFootprint, levelBrushScale, terrainBrushDimensions, MAX_STROKE_CELLS,
   isTerrainBrushAsset } from "../world-terrain.js";
 import { fillRectangle, isBorderAsset, isRepeatableAsset, planFill } from "../world-fill.js";
 import { isPaintBrushAsset, planPaintStroke } from "../world-paint.js";
@@ -169,6 +169,7 @@ const state = {
   placeAssetId: null,
   tileRecipe: {},
   paintBrushSize: 1,
+  paintScaleWithLevel: true,
   paintDensity: 100,
   paintSpacing: 0,
   paintSeed: 1,
@@ -1908,24 +1909,30 @@ function drawMap() {
   if (state.tool === "paint" && state.paintCursor && !state.paletteDrag &&
       (!state.pointerMode || state.pointerMode === "brush") &&
       isPaintBrushAsset(ASSET_CATALOG[state.placeAssetId])) {
-    const footprint = terrainBrushFootprint(state.paintCursor,
-      state.pointerStart?.stroke?.brushSize ?? state.paintBrushSize);
-    let problem = state.pointerStart?.stroke?.error;
+    const gesture = state.pointerStart?.mode === "brush" ? state.pointerStart : paintGesture(state.paintCursor);
+    const footprint = terrainBrushFootprint(state.paintCursor, gesture.stroke.brushSize, gesture.stroke.scale);
+    let problem = gesture.stroke.error;
     let plan = null;
-    try {
-      const gesture = state.pointerStart?.mode === "brush" ? state.pointerStart : paintGesture(state.paintCursor);
-      if (problem) throw new Error(problem);
-      plan = paintPlan(gesture);
-    } catch (error) { problem = error.message; }
+    if (!problem) {
+      try { plan = paintPlan(gesture); }
+      catch (error) { problem = error.message; }
+    }
     context.save();
     context.fillStyle = problem ? "#ff667030" : "#7dffa824";
     context.strokeStyle = problem ? "#ff6670" : "#7dffa8";
     context.lineWidth = line;
     context.fillRect(footprint.x, footprint.y, footprint.width, footprint.height);
-    for (let y = footprint.y; y < footprint.y + footprint.height; y += CELL) {
-      for (let x = footprint.x; x < footprint.x + footprint.width; x += CELL) {
-        context.strokeRect(x, y, CELL, CELL);
+    if (footprint.width * footprint.height <= MAX_STROKE_CELLS * CELL ** 2) {
+      context.beginPath();
+      for (let x = footprint.x + CELL; x < footprint.x + footprint.width; x += CELL) {
+        context.moveTo(x, footprint.y);
+        context.lineTo(x, footprint.y + footprint.height);
       }
+      for (let y = footprint.y + CELL; y < footprint.y + footprint.height; y += CELL) {
+        context.moveTo(footprint.x, y);
+        context.lineTo(footprint.x + footprint.width, y);
+      }
+      context.stroke();
     }
     context.lineWidth = 2 * line;
     context.strokeRect(footprint.x, footprint.y, footprint.width, footprint.height);
@@ -3023,11 +3030,15 @@ function finishTerrainStroke() {
   }
 }
 
+function paintScale() {
+  return state.paintScaleWithLevel ? levelBrushScale(levelBounds(), Boolean(spanFor())) : undefined;
+}
+
 function paintGesture(point) {
   const gesture = { mode: "brush", assetId: state.placeAssetId,
     before: state.sections.map(({ sectionId, document }) => ({ sectionId, document })),
     density: state.paintDensity, spacing: state.paintSpacing, seed: state.paintSeed,
-    stroke: { cells: new Map(), last: null, error: null, brushSize: state.paintBrushSize } };
+    stroke: { cells: new Map(), last: null, error: null, brushSize: state.paintBrushSize, scale: paintScale() } };
   extendTerrainStroke(gesture.stroke, point);
   return gesture;
 }
@@ -3112,13 +3123,23 @@ function refreshPaintSettings(asset, busy) {
   thumbnail.hidden = !asset;
   $("#paint-asset-name").textContent = asset?.label ?? "Choose a Paint asset from the palette";
   const supported = isPaintBrushAsset(asset);
-  $("#paint-brush-size").value = String(state.paintBrushSize);
-  $("#paint-brush-size").disabled = busy || !supported;
+  const scale = paintScale();
+  const { columns, rows } = terrainBrushDimensions(state.paintBrushSize, scale);
+  const sizes = $("#paint-brush-size");
+  for (const option of sizes.children) {
+    const shape = terrainBrushDimensions(Number(option.value), scale);
+    const label = `${shape.columns} × ${shape.rows}`;
+    if (option.textContent !== label) option.textContent = label;
+  }
+  sizes.value = String(state.paintBrushSize);
+  sizes.disabled = busy || !supported;
+  $("#paint-scale-level").checked = state.paintScaleWithLevel;
+  $("#paint-scale-level").disabled = busy || !supported;
   $("#paint-density").value = String(state.paintDensity);
   $("#paint-spacing").value = String(state.paintSpacing);
   $("#paint-density").disabled = $("#paint-spacing").disabled = busy || !supported;
   $("#paint-support").textContent = !asset ? "Choose an asset to see its Paint support."
-    : supported ? `${state.paintBrushSize} x ${state.paintBrushSize} cells (${state.paintBrushSize * CELL} x ${state.paintBrushSize * CELL} world px). ` +
+    : supported ? `${columns} × ${rows} cells (${columns * CELL} × ${rows * CELL} world px). ` +
       `Asset footprint: ${asset.size.width} x ${asset.size.height} world px, unchanged. ` +
       "World-grid footprint anchors inside the brush repeat; large artwork may extend past its outline. " +
       "Minimum spacing skips nearby same-layer objects, including across seams. Static slots crossing section edges are omitted, never resized. " +
@@ -4025,6 +4046,11 @@ function configureEvents() {
       if (!field.refreshPicker) canvas.focus();
     });
   }
+  $("#paint-scale-level").addEventListener("change", event => {
+    if (!state.pointerMode) state.paintScaleWithLevel = event.target.checked;
+    refreshChrome({ structure: false });
+    render();
+  });
   $("#paint-brush-size").addEventListener("change", event => {
     if (state.pointerMode) {
       setStatus("Finish or cancel the current stroke before changing brush size.", true);
@@ -4033,12 +4059,13 @@ function configureEvents() {
     }
     const size = Number(event.target.value);
     if (![1, 2, 4, 8].includes(size)) {
-      setStatus("Brush size must be 1, 2, 4 or 8 cells.", true);
+      setStatus("Brush size must be one of the four listed presets.", true);
       refreshChrome({ structure: false });
       return;
     }
     state.paintBrushSize = size;
     refreshChrome({ structure: false });
+    render();
   });
   for (const [id, key, min, max] of [
     ["paint-density", "paintDensity", 1, 100], ["paint-spacing", "paintSpacing", 0, 2048]

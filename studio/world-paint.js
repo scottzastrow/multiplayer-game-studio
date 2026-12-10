@@ -1,6 +1,6 @@
 import { sectionOrigin, authoringSpace } from "./world-coordinates.js";
 import { isRepeatableAsset } from "./world-fill.js";
-import { isTerrainBrushAsset, planTerrainStroke } from "./world-terrain.js";
+import { isTerrainBrushAsset, MAX_STROKE_CELLS, planTerrainStroke } from "./world-terrain.js";
 
 export function isPaintBrushAsset(asset) {
   return isRepeatableAsset(asset) &&
@@ -57,7 +57,7 @@ export function planPaintStroke(sections, cells, {
   const offsetY = asset.snap?.forced ? ((asset.snap.y - asset.pivot.y) % 32 + 32) % 32 : 0;
   let cellCount = 0;
   for (const cell of cells) {
-    if (++cellCount > 8192) throw new RangeError("Stroke exceeds the two-section working set; use a shorter stroke.");
+    if (++cellCount > MAX_STROKE_CELLS) throw new RangeError("Stroke exceeds 8,192 cells. Use a shorter stroke.");
     if (![cell.x, cell.y].every(value => Number.isSafeInteger(value) && value % 32 === 0)) {
       throw new RangeError("Paint cells must use the continuous 32px world grid.");
     }
@@ -69,7 +69,6 @@ export function planPaintStroke(sections, cells, {
       throw new RangeError("Brush extends outside the saved map bounds; move it inside the map.");
     }
     touched.add(section);
-    if (touched.size > 2) throw new RangeError("Stroke exceeds the two-section working set; use a shorter stroke.");
     for (let gy = Math.ceil((cell.y - offsetY) / stepY); offsetY + gy * stepY < cell.y + 32; gy++) {
       for (let gx = Math.ceil((cell.x - offsetX) / stepX); offsetX + gx * stepX < cell.x + 32; gx++) {
         const x = offsetX + gx * stepX, y = offsetY + gy * stepY;
