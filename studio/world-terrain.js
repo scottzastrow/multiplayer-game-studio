@@ -1,7 +1,7 @@
 import { authoringSpace, SECTION_SIZE, worldToSection, sectionOrigin } from "./world-coordinates.js";
 
 export const TERRAIN_CELL_SIZE = 32;
-const MAX_STROKE_CELLS = 2 * (SECTION_SIZE / TERRAIN_CELL_SIZE) ** 2;
+export const MAX_STROKE_CELLS = 2 * (SECTION_SIZE / TERRAIN_CELL_SIZE) ** 2;
 
 export function terrainRectangle(start, end) {
   const first = worldToSection(start.x, start.y);
@@ -39,16 +39,26 @@ export function isTerrainBrushAsset(asset) {
       (asset.snap.y - asset.pivot.y) % TERRAIN_CELL_SIZE === 0));
 }
 
-export function terrainBrushFootprint(point, size = 1) {
-  worldToSection(point.x, point.y);
+// Use the level's bounding span, including empty grid positions. A panorama's
+// panel guides are spaced one map height apart, even on a smaller saved map.
+export function levelBrushScale(bounds, panorama = false) {
+  const unit = panorama ? bounds.height : SECTION_SIZE;
+  return { x: Math.max(1, bounds.width / unit), y: Math.max(1, bounds.height / unit) };
+}
+
+export function terrainBrushDimensions(size, scale = { x: 1, y: 1 }) {
   if (![1, 2, 4, 8].includes(size)) throw new RangeError("Brush size must be 1, 2, 4 or 8 cells.");
-  const offset = Math.floor((size - 1) / 2);
-  return {
-    x: (Math.floor(point.x / TERRAIN_CELL_SIZE) - offset) * TERRAIN_CELL_SIZE,
-    y: (Math.floor(point.y / TERRAIN_CELL_SIZE) - offset) * TERRAIN_CELL_SIZE,
-    width: size * TERRAIN_CELL_SIZE,
-    height: size * TERRAIN_CELL_SIZE
-  };
+  const columns = Math.round(size * scale.x), rows = Math.round(size * scale.y);
+  if (![columns, rows].every(n => Number.isSafeInteger(n) && n > 0)) throw new RangeError("Invalid brush dimensions.");
+  return { columns, rows };
+}
+
+export function terrainBrushFootprint(point, size = 1, scale) {
+  worldToSection(point.x, point.y);
+  const { columns, rows } = terrainBrushDimensions(size, scale);
+  const start = (n, count) => (Math.floor(n / TERRAIN_CELL_SIZE) - Math.floor((count - 1) / 2)) * TERRAIN_CELL_SIZE;
+  return { x: start(point.x, columns), y: start(point.y, rows),
+    width: columns * TERRAIN_CELL_SIZE, height: rows * TERRAIN_CELL_SIZE };
 }
 
 export function rasterizeTerrainSegment(start, end) {
@@ -60,7 +70,7 @@ export function rasterizeTerrainSegment(start, end) {
   const endX = Math.floor(end.x / size);
   const endY = Math.floor(end.y / size);
   if (Math.abs(endX - x) + Math.abs(endY - y) + 1 > MAX_STROKE_CELLS) {
-    throw new RangeError("Stroke exceeds the two-section working set.");
+    throw new RangeError("Stroke exceeds the 8,192-cell working set. Use a smaller brush or a shorter stroke.");
   }
   const dx = end.x - start.x;
   const dy = end.y - start.y;
@@ -92,7 +102,7 @@ export function rasterizeTerrainSegment(start, end) {
       nextY += deltaY;
     }
     add(x, y);
-    if (cells.length > MAX_STROKE_CELLS) throw new RangeError("Stroke exceeds the two-section working set.");
+    if (cells.length > MAX_STROKE_CELLS) throw new RangeError("Stroke exceeds the 8,192-cell working set. Use a smaller brush or a shorter stroke.");
   }
   return cells;
 }
@@ -101,11 +111,14 @@ export function extendTerrainStroke(stroke, point) {
   if (stroke.error) return;
   try {
     for (const cell of rasterizeTerrainSegment(stroke.last ?? point, point)) {
-      const footprint = terrainBrushFootprint(cell, stroke.brushSize ?? 1);
+      const footprint = terrainBrushFootprint(cell, stroke.brushSize ?? 1, stroke.scale);
+      if (footprint.width * footprint.height > MAX_STROKE_CELLS * TERRAIN_CELL_SIZE ** 2) {
+        throw new RangeError("Brush exceeds 8,192 cells. Choose a smaller size or turn off Scale with level.");
+      }
       for (let y = footprint.y; y < footprint.y + footprint.height; y += TERRAIN_CELL_SIZE) {
         for (let x = footprint.x; x < footprint.x + footprint.width; x += TERRAIN_CELL_SIZE) {
           stroke.cells.set(`${x},${y}`, { x, y });
-          if (stroke.cells.size > MAX_STROKE_CELLS) throw new RangeError("Stroke exceeds the two-section working set.");
+          if (stroke.cells.size > MAX_STROKE_CELLS) throw new RangeError("Stroke exceeds the 8,192-cell working set. Use a smaller brush or a shorter stroke.");
         }
       }
     }

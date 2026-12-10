@@ -813,7 +813,7 @@ try {
       await waitFor(`document.querySelector("#paint-brush-size").value === "${size}"`);
       await mouse("mouseMoved", hover.x, hover.y, 0);
       const footprint = await evaluate('JSON.parse(document.querySelector("#map-canvas").dataset.paintFootprint)');
-      assert.equal(footprint.width, size * 32);
+      assert.equal(footprint.width, size * 64);
       assert.equal(footprint.height, size * 32);
       assert.equal(footprint.problem, null);
       assert.deepEqual(await evaluate("window.__studioTest.sections()"), before, "hover does not paint");
@@ -821,7 +821,7 @@ try {
       await stroke();
       const after = await evaluate("window.__studioTest.sections()");
       const painted = after.map(section => section.document.objects.filter(object => object.type === "terrain-tile"));
-      assert.equal(painted.flat().length, (size + 2) * size);
+      assert.equal(painted.flat().length, (size * 2 + 2) * size);
       assert.ok(painted.every(objects => objects.length > 0), "the sized stroke paints both sections");
       await click("#undo");
       assert.deepEqual(await evaluate("window.__studioTest.sections()"), before, "one native Undo restores the entire stroke");
@@ -836,10 +836,17 @@ try {
     assert.deepEqual(await evaluate("window.__studioTest.sections()"), before);
     assert.match(await evaluate('document.querySelector("#status").textContent'), /hidden/);
     await click('.layer-row[data-layer="terrain"] button[data-action="visible"]');
-    await click('.asset-card[data-asset-id="generic-marker"]');
-    assert.equal(await evaluate('document.querySelector("#paint-asset-name").textContent'), "Marker");
+    await click("#paint-scale-level");
+    await mouse("mouseMoved", hover.x, hover.y, 0);
+    assert.deepEqual(await evaluate(`[...document.querySelector("#paint-brush-size").options].map(o => o.text)`),
+      ["1 × 1", "2 × 2", "4 × 4", "8 × 8"]);
+    assert.equal(await evaluate('JSON.parse(document.querySelector("#map-canvas").dataset.paintFootprint).width'), 256);
+    await click("#paint-scale-level");
+    await click('.asset-card[data-asset-id="generic-player"]');
+    assert.equal(await evaluate('document.querySelector("#paint-asset-name").textContent'), "Player start");
     assert.equal(await evaluate('document.querySelector("#paint-brush-size").disabled'), true);
-    assert.match(await evaluate('document.querySelector("#paint-support").textContent'), /not terrain/);
+    assert.equal(await evaluate('document.querySelector("#paint-scale-level").disabled'), true);
+    assert.match(await evaluate('document.querySelector("#paint-support").textContent'), /single placement only/);
     await controls("paint-unsupported-asset");
     assert.equal(await evaluate("window.repairEvents.filter(e => ['pointerdown','pointerup','change'].includes(e.type)).every(e => e.trusted)"),
       true, "Paint controls and canvas use native editor input");

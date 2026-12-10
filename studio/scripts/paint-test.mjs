@@ -8,7 +8,7 @@ import * as generic from "../../games/generic-grid-v1/src/project.js";
 import * as tower from "../../games/astraeum-tower/src/project.js";
 import { importedAssetDefinition } from "../project-assets.js";
 import { isPaintBrushAsset, planPaintStroke } from "../world-paint.js";
-import { extendTerrainStroke, planTerrainStroke } from "../world-terrain.js";
+import { extendTerrainStroke, levelBrushScale, terrainBrushDimensions, terrainBrushFootprint, planTerrainStroke } from "../world-terrain.js";
 import { ASTRAEUM_PROJECT_ID, ASTRAEUM_FLOOR_1_MAP_ID } from "../project-identity.js";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -89,6 +89,45 @@ async function request(origin, path, method = "GET", body) {
 }
 
 try {
+  for (const [width, height] of [[1, 1], [10, 1], [1, 10], [5, 4]]) {
+    const scale = levelBrushScale({ width: width * 2048, height: height * 2048 });
+    const sections = Array.from({ length: width * height }, (_, i) => ({
+      ...section(generic, i % width - Math.floor(width / 2), `s${i}`),
+      gridY: Math.floor(i / width) - Math.floor(height / 2)
+    }));
+    const point = { x: width === 1 ? 512 : 0, y: height === 1 ? 512 : 0 };
+    for (const brushSize of [1, 2, 4, 8]) {
+      const brush = { brushSize, scale, cells: new Map() };
+      extendTerrainStroke(brush, point);
+      const outline = terrainBrushFootprint(point, brushSize, scale);
+      assert.equal(outline.width, width * brushSize * 32);
+      assert.equal(outline.height, height * brushSize * 32);
+      assert.equal(brush.cells.size, width * height * brushSize ** 2);
+      for (const cell of brush.cells.values()) {
+        assert.ok(cell.x >= outline.x && cell.x < outline.x + outline.width);
+        assert.ok(cell.y >= outline.y && cell.y < outline.y + outline.height);
+      }
+      for (const asset of ["generic-tile", "generic-marker"]) {
+        const result = planPaintStroke(sections, brush.cells.values(), options(generic, asset));
+        assert.equal(result.placements.length, brush.cells.size);
+        if (width === 5 && brushSize === 8) {
+          assert.equal(result.updates.length, 4, "a large brush can overlap a four-section corner");
+          const missing = result.updates[0].sectionId;
+          reject(sections.filter(s => s.sectionId !== missing), [...brush.cells.values()], options(generic, asset), /missing/);
+        }
+      }
+    }
+  }
+  const panorama = levelBrushScale({ width: 10240, height: 1024 }, true);
+  assert.deepEqual(terrainBrushDimensions(8, panorama), { columns: 80, rows: 8 });
+  const wide = { cells: new Map(), brushSize: 8, scale: panorama };
+  for (const x of [1024, 1792, 1024]) extendTerrainStroke(wide, { x, y: 513 });
+  assert.equal(wide.cells.size, (80 + 24) * 8, "a fast retraced stroke preserves the rectangular sweep");
+  const bounded = { cells: new Map(), brushSize: 8, scale: { x: 2048, y: 1 } };
+  extendTerrainStroke(bounded, { x: 0, y: 0 });
+  assert.match(bounded.error, /8,192/);
+  assert.equal(bounded.cells.size, 0);
+  evidence.checks.push({ scaledBrush: "1x1, 10x1, 1x10, 5x4, panorama, four-way seam and missing section passed" });
   for (const model of [generic, tower]) {
     const sections = [section(model, -1, "west"), section(model, 0, "east")];
     const id = model === generic ? "generic-tile" : "floor-cobblestone";
