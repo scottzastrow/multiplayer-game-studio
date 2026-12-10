@@ -3179,11 +3179,40 @@ are used. Server requests specify gpt-5.4-mini, store false, 900 maximum output
 tokens and a 45-second timeout. These call limits are not a dollar budget.
 The separate assistance.sqlite under the private workspace root contains
 account/project chat and daily counts. Protect backups as private user data.
-The guide and current-capability overrides in extensions/assistance-guide.mjs
-must track shipped editor labels and export limits.
+The operating guide and assistance records must track shipped controls and export limits.
 
 Run `node studio/scripts/assistance-test.mjs` for simulated upstream coverage.
 With authorization use a disposable hosted origin and mocked Engine identity
 and Responses streams to check both editors, selection and draft retention,
 Stop, TXT output, workspace switching and cross-origin denial. A mock cannot
 verify provider permissions, billing, real answer quality or production access.
+
+
+### Updating hosted guidance
+
+Based on Studio `939946b` and kit 0.6.0 at `0a721fbe79d9`. When adding a feature,
+update its README section and the structured record in
+`studio/extensions/assistance-knowledge.mjs`. Include the editor, user goals,
+location, steps, compatible features, limitations and Engine support.
+Keep UI labels and export claims aligned with the owning game and package adapter.
+Add a realistic question and counterexample in `studio/scripts/assistance-guide-test.mjs`.
+
+The controller reads a short summary at Send only when opted in. Both sides
+use `assistance-context.js` to restrict context to known values. Never send
+arbitrary user properties, raw errors, maps or artwork as editor context.
+`assistance-guide.mjs` ranks editor-specific records and short operating-guide
+passages. Only controlled text goes in the instructions. Earlier user wording
+can help select topics. Model output is never used as a source of guide facts.
+
+`assistance-checks.mjs` handles a few focused English questions. For those
+requests the server holds the answer until completion. When required terms
+are absent or known contradictory phrasing appears, one reviewed Studio guide
+answer replaces the draft before display, persistence, copy and TXT. The check
+is heuristic and can miss paraphrases or select an overly general answer.
+Provider refusal events, interrupted replies and errors do not trigger replacement.
+Other answers keep streaming. No extra provider call or quota charge.
+
+Run `npm run studio:assistance:test` with the pinned kit. The CI handoff
+command runs it too. The suite uses simulated provider events and disposable
+local gameplay. It cannot measure live model accuracy. Keep the provider key
+out of tests and use a disposable workspace for authorized browser checks.

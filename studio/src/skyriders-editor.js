@@ -854,7 +854,10 @@ async function run(work, { preview = false } = {}) {
 }
 export const assistanceProject = () => project?.id ?? "astraeum-skyriders";
 export const assistanceContext = () => ({
-  editor: "skyriders", selection: selection == null ? undefined : layerOf(selection)
+  editor: "skyriders", selection: selection == null ? "none" : layerOf(selection),
+  layerLocked: prefs[layerOf(selection)]?.locked, layerHidden: !prefs[layerOf(selection)]?.visible,
+  savedCopy: Boolean(project?.id), unsaved: Boolean(dirty()), localPlayers: Number($("count").value),
+  saveFailed: !$("save-error").hidden
 });
 export function isCurrent(entry) {
   return !!project && entry.skyriders && (entry.id ?? null) === (project.id ?? null);

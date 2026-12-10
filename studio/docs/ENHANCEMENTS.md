@@ -809,3 +809,12 @@ retrieves operating-guide excerpts, streams plain text and isolates threads
 from game data. See `node studio/scripts/assistance-test.mjs`. No runtime,
 kit, export schema or Engine API changes. AI recommendations are unverified
 until tested. Code generation, editing and automatic publishing are out of scope.
+
+### Guidance accuracy and opt-in diagnosis
+
+Studio-only extension on `feat/studio-guidance`, based on `939946b` with kit
+0.6.0 at `0a721fbe79d9`. Adds structured feature records, constrained selection
+and warning summaries and focused checks for common setup mistakes. Run
+`npm run studio:assistance:test` for simulated advice and a one-second blue
+platform physics comparison. The summary cannot diagnose arbitrary maps or
+certify export. No game writes, API additions or Engine migration.

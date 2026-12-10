@@ -1,20 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
-import { instructions } from "./assistance-guide.mjs";
+import { checkedAnswer } from "./assistance-checks.mjs";
+import { prepareGuide } from "./assistance-guide.mjs";
 import { isProjectMapId } from "../project-identity.js";
 
 const perAccount = 20, perServer = 200, historyLimit = 20;
-
-function contextFields(input) {
-  if (!input || typeof input !== "object") return "";
-  const summary = {};
-  for (const field of ["editor", "tool", "selection", "layer"]) {
-    if (/^[a-z0-9-]{1,40}$/i.test(String(input[field] ?? ""))) summary[field] = String(input[field]);
-  }
-  for (const field of ["terrainLocked", "unresolvedCollision", "heatAttached"]) {
-    if (typeof input[field] === "boolean") summary[field] = input[field];
-  }
-  return Object.keys(summary).length ? "Optional editor context " + JSON.stringify(summary) + "\n" : "";
-}
 
 // The upstream stream uses SSE. Forward only visible text, never the raw
 // event, headers, internal error details or upstream response identifiers.
@@ -32,7 +21,7 @@ async function* replyText(stream) {
       if (event.type === "response.completed") return;
       if (["error", "response.failed", "response.incomplete"].includes(event.type)) throw new Error("Incomplete reply");
       if (["response.output_text.delta", "response.refusal.delta"].includes(event.type) &&
-          typeof event.delta === "string") yield event.delta;
+          typeof event.delta === "string") yield event;
     }
     if (pending.length > 256000) break;
   }
@@ -79,8 +68,10 @@ export function createAssistance({ path, secret, requestAI = fetch, now = Date.n
     const input = previous.flatMap(({question,answer}) => [
       { role: "user", content: question.slice(0,800) }, { role: "assistant", content: answer.slice(0,1400) }
     ]);
-    input.push({ role: "user", content: contextFields(context) + prompt });
-    const params = { model: "gpt-5.4-mini", instructions: instructions(prompt), input,
+    const guide = prepareGuide(prompt, context, previous.at(-1)?.question);
+    const summary = Object.keys(guide.context).length ? "Optional editor context " + JSON.stringify(guide.context) + "\n" : "";
+    input.push({ role: "user", content: summary + prompt });
+    const params = { model: "gpt-5.4-mini", instructions: guide.instructions, input,
       max_output_tokens: 900, store: false, stream: true };
     // The hosted server is a single Node process. Reserve synchronously,
     // before awaiting the network. Stop and failed attempts count too.
@@ -107,12 +98,20 @@ export function createAssistance({ path, secret, requestAI = fetch, now = Date.n
         "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no", "X-Content-Type-Options": "nosniff" });
       emit(limits(account, day));
       let answer = "";
-      for await (const delta of replyText(upstream.body)) {
+      // Hold only focused, checkable replies until validation. Never expose
+      // incorrect partial advice or replace an upstream refusal with guidance.
+      let refused = false;
+      for await (const { type, delta } of replyText(upstream.body)) {
+        if (type === "response.refusal.delta") refused = true;
         answer += delta;
         if (answer.length > 12000 || cancel.signal.aborted) throw new Error("Reply stopped");
-        emit({ delta });
+        if (!guide.check) emit({ delta });
       }
       if (!answer.trim() || response.destroyed || cancel.signal.aborted) throw new Error("No complete answer");
+      if (guide.check) {
+        if (!refused) answer = checkedAnswer(guide.check, answer);
+        emit({ delta: answer });
+      }
       db.exec("BEGIN");
       try {
         db.prepare("INSERT INTO messages(account,project,question,answer) VALUES(?,?,?,?)").run(account,project,prompt,answer);

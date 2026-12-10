@@ -42,7 +42,7 @@ for (const invalid of [" ", "x".repeat(2001), "sk-" + "x".repeat(33)]) {
   assert.equal((await invoke("a","ask",invalid)).status, 400);
 }
 assert.equal(calls, 0);
-const first = await invoke("a","ask","Why is my floor locked?", {
+const first = await invoke("a","ask","How do Layers work?", {
   account: "b", context: { editor: "generic-grid-v1", terrainLocked: true, filename: "PRIVATE" }
 });
 assert.deepEqual(first.events, [{ remaining: 19, shared: false }, { delta: "Café" }, { done: true }]);

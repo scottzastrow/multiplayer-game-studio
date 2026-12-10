@@ -1,3 +1,4 @@
+import { editorContext } from "../extensions/assistance-context.js";
 import { mountAssistance } from "./assistance.js";
 import { attachTilePicker } from "./tile-picker.js";
 import { TILE_SLOTS, planTilePaint, resizeTilePaint, tileParts } from "../extensions/tile-paint.js";
@@ -5973,12 +5974,12 @@ openStudio().catch(error => {
   if (import.meta.env.BASE_URL !== "/studio/" || (!workspace && !state.document)) return;
   assistance = mountAssistance(() => {
     if (workspace) return workspace.assistanceContext();
-    const selected = selectedObject();
+    const meter = $("#build-capacity");
     return {
-      editor: state.model, tool: state.tool, selection: selected?.type, layer: selected?.layer,
-      terrainLocked: state.layers.terrain?.locked,
-      unresolvedCollision: state.document.objects.some(isUnresolvedCollision),
-      heatAttached: Boolean(selected?.heatField)
+      ...editorContext(state, rootSection()?.document, ASSET_CATALOG, isUnresolvedCollision),
+      unsaved: !state.persisted || dirty(), playFailed: !$("#play-error").hidden,
+      capacity: meter.classList.contains("over-limit") ? "over" :
+        meter.classList.contains("warning") ? "near" : undefined
     };
   });
   assistance.switchProject(workspace ? workspace.assistanceProject() : state.identity.projectId);

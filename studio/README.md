@@ -54,14 +54,24 @@ code execution or publishing tools. Check advice against the controls in your ga
   another assistant. **Thread TXT** downloads the saved conversation.
   **Clear** removes it from the active Studio database for this account and game.
 - Sending shares your question and up to two recent exchanges with OpenAI.
-  **Include editor context** optionally sends editor, tool, selection type,
-  layer and lock, unresolved collision or heat flags. No artwork or map files
-  are attached. Avoid private data and secrets. Studio saves up to 20 completed
+  **Include editor context** starts off. Turn it on to share a summary when
+  you send, including the editor, tool, selection type, layer locks, number
+  of colliders, heat mode and damage, movement, level, section or player
+  counts and warning flags for Play, Save, capacity and export. Studio omits
+  names, files, coordinates and raw error messages from that summary.
+  Replies may mention shared settings in your history. Avoid private data
+  and secrets. Studio saves up to 20 completed
   exchanges per account and game separately from level saves and game ZIPs.
   Workspace backups can retain older history.
 - Limits reset at midnight UTC. Each account can send up to 20 requests a day,
   subject to 200 shared across Studio. One question per account can run at a time.
   A stopped or failed request may already have counted.
+
+For selected questions about heat, locked terrain, flying game export and
+long platforms, Studio checks the completed answer before displaying it.
+If the answer misses a key step or conflicts with a known rule, **Studio guide**
+labels the replacement instructions. The question still counts once.
+Other answers stream as they arrive. Always test the result in Play.
 
 ## First checkout: restore Astraeum
 
@@ -263,6 +273,14 @@ The stronger effect applies once on the same object.
 These are opt-in **Generic Grid** experiments in local Studio Play, not
 Astraeum behavior or an Engine export/multiplayer feature. Existing artwork
 stays harmless without reimporting.
+
+**Try blue ice that hurts on contact without changing color.** Select the solid
+PNG in Generic Grid. Check **Attach Heat Field**, choose **Heat mode > Uniform**
+and set **Peak damage per second** to 20. Keep the collider. Leave **Receive
+heat from background** off. Use **Edit Heat Area** to align the orange handles
+with the landing surface. A player standing on the field for one second loses
+20 HP. Color Based ignores blue pixels. Uniform applies continuously while
+the player touches the field and can also affect the sides.
 
 **Try a lava-heated platform:**
 
