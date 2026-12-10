@@ -3157,3 +3157,33 @@ Use `node studio/scripts/hosted-workspaces-test.mjs` on a disposable
 development checkout with port 8082 free. It uses two test identities and
 a generated example, checks name conflicts and isolation, and exercises
 missing media and repeated opens. Do not run the test against production.
+
+## Hosted Studio AI Assistance
+
+Studio-only change based on `c573e29`, branch `feat/studio-ai-assistance`,
+kit 0.6.0 at `0a721fbe79d9`. Shared Inspector tabs mount after the selected
+editor loads. Local Vite editing has no assistant access. The hosted server
+handles POST /api/assistance after Engine session, origin and workspace checks.
+Every authenticated account is eligible. The single Studio process reserves
+usage before awaiting the provider. Limit concurrent requests to one per
+account and four overall. For multiple processes use a shared transactional
+reservation and concurrency control before scaling out.
+
+The Studio systemd service reads the `studio-openai` credential through
+`CREDENTIALS_DIRECTORY`. Configure LoadCredential with a protected root-only
+source outside the checkout, web root and workspace. Restart only Studio on
+rotation. Never put a key into a browser build, game, command argument or
+diagnostic. Missing credentials leave editing available. A restricted project
+key needs permission to create Responses. No tools or remote conversation IDs
+are used. Server requests specify gpt-5.4-mini, store false, 900 maximum output
+tokens and a 45-second timeout. These call limits are not a dollar budget.
+The separate assistance.sqlite under the private workspace root contains
+account/project chat and daily counts. Protect backups as private user data.
+The guide and current-capability overrides in extensions/assistance-guide.mjs
+must track shipped editor labels and export limits.
+
+Run `node studio/scripts/assistance-test.mjs` for simulated upstream coverage.
+With authorization use a disposable hosted origin and mocked Engine identity
+and Responses streams to check both editors, selection and draft retention,
+Stop, TXT output, workspace switching and cross-origin denial. A mock cannot
+verify provider permissions, billing, real answer quality or production access.

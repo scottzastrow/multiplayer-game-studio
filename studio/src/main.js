@@ -1,3 +1,4 @@
+import { mountAssistance } from "./assistance.js";
 import { attachTilePicker } from "./tile-picker.js";
 import { TILE_SLOTS, planTilePaint, resizeTilePaint, tileParts } from "../extensions/tile-paint.js";
 import { renderLayers } from "./layers.js";
@@ -5795,6 +5796,7 @@ function installDesign(identity, payload, design, assets, sectionData) {
   state.scene.document = null;
   const migration = describeMigrations(payload.migrations);
   state.identity = identity;
+  assistance?.switchProject(identity.projectId);
   state.loadedPayload = payload;
   state.persisted = Boolean(payload.document);
   state.levels = [];
@@ -5962,8 +5964,23 @@ async function openStudio() {
   await workspace.init();
 }
 
+let assistance;
 openStudio().catch(error => {
   $("#save-state").textContent = "Not loaded";
   $("#save-state").className = "save-state dirty";
   setStatus(`Could not open game: ${error.message}`, true);
+}).then(() => {
+  if (import.meta.env.BASE_URL !== "/studio/" || (!workspace && !state.document)) return;
+  assistance = mountAssistance(() => {
+    if (workspace) return workspace.assistanceContext();
+    const selected = selectedObject();
+    return {
+      editor: state.model, tool: state.tool, selection: selected?.type, layer: selected?.layer,
+      terrainLocked: state.layers.terrain?.locked,
+      unresolvedCollision: state.document.objects.some(isUnresolvedCollision),
+      heatAttached: Boolean(selected?.heatField)
+    };
+  });
+  assistance.switchProject(workspace ? workspace.assistanceProject() : state.identity.projectId);
+  if (workspace) window.addEventListener("studio-skyriders-project", () => assistance.switchProject(workspace.assistanceProject()));
 });
