@@ -1,5 +1,10 @@
 export const SIDE_VIEW_PHYSICS = Object.freeze({ gravity: 0.35, boost: 5, maxRise: 12, maxFall: 12 });
 
+function horizontalSpeed(percent = 100) {
+  // Keep the slow range and default intact. From 100% to 200%, ramp from 4 to 16 px per tick.
+  return percent <= 100 ? 4 * percent / 100 : 4 + 12 * (percent - 100) / 100;
+}
+
 export function bumpOnJumpLift(percent = 50) {
   return 5 + (percent - 20) * 5 / 80;
 }
@@ -38,7 +43,7 @@ export function stepSideView(player, input, presses, settings, tick, move, flapT
     }
   }
   velocityY = Math.min(maxFall, velocityY + gravity);
-  const horizontal = move(player.position, { x: input.x * 4 * (settings.forwardSpeed ?? 100) / 100, y: 0 }, player.radius);
+  const horizontal = move(player.position, { x: input.x * horizontalSpeed(settings.forwardSpeed), y: 0 }, player.radius);
   const position = move(horizontal, { x: 0, y: velocityY }, player.radius);
   const hit = Math.abs(position.y - horizontal.y - velocityY) > 0.01;
   const grounded = hit && velocityY > 0;

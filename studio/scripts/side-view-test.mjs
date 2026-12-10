@@ -108,17 +108,38 @@ for (const connected of [false, true]) {
   for (const value of [24, 201, 50.1, null, "100"]) {
     assert.throws(() => generic.validateFloorDocument({ ...document, forwardSpeed: value }), /Forward Speed/);
   }
-  for (const speed of [undefined, 25, 100, 125, 200]) for (const direction of [-1, 1]) {
+  const speedCases = [[undefined, 4], [25, 1], [75, 3], [100, 4], [101, 4.12], [125, 7], [150, 10], [175, 13], [200, 16]];
+  for (const [speed, distance] of speedCases) for (const direction of [-1, 1]) {
     const flight = await gameFor("unlimited", true, false, true, 50, speed);
     try {
       const x = player(flight).position.x;
       flight.sendInput("player", { type: "move", x: direction, y: 0 });
       flight.sendInput("player", { type: "flap" });
       flight.step();
-      assert.equal(player(flight).position.x - x, direction * 4 * (speed ?? 100) / 100);
+      assert.ok(Math.abs(player(flight).position.x - x - direction * distance) < 1e-6,
+        `Forward Speed ${speed ?? "default"} should move ${direction * distance} pixels per tick`);
       assert.ok(Math.abs(player(flight).state.velocityY - (-7.7 + 0.35)) < 0.001);
     } finally { flight.dispose(); }
   }
+  // At maximum speed the rider should still stop against a platform edge.
+  const wall = generic.createDesignObject("speed-wall", "generic-block", { x: 1152, y: 1056 }, 200);
+  document.objects.push(wall);
+  const fast = await gameFor(1, false, false, false, undefined, 200);
+  document.objects.pop();
+  try {
+    step(fast, 30);
+    const start = player(fast).position.x;
+    assert.equal(player(fast).state.grounded, true);
+    fast.sendInput("player", { type: "move", x: 1, y: 0 });
+    step(fast, 4);
+    assert.equal(player(fast).position.x - start, 64);
+    step(fast, 10);
+    const stopped = player(fast).position.x;
+    assert.ok(stopped > start + 64 && stopped <= wall.transform.x - 8, "maximum speed respects a solid wall");
+    fast.sendInput("player", { type: "move", x: -1, y: 0 });
+    fast.step();
+    assert.equal(player(fast).position.x, stopped - 16);
+  } finally { fast.dispose(); }
   for (const percent of [undefined, 20, 50, 100]) for (const direction of [-1, 1]) {
     const diagonal = await gameFor("unlimited", true, false, true, percent);
     try {
