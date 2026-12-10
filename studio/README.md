@@ -747,3 +747,16 @@ multiplayer acceptance.
 
 The [Wednesday checklist](docs/DEVELOPMENT.md#wednesday-delivery-checklist)
 separates demo evidence from delivery promises. **T042 stays open.**
+
+## Joust starter in hosted Studio
+
+When the operator installs the original Ostrich project, sign in and choose
+**Open Game → Joust**. Look for **Sample** beside the saved project title.
+Opening it creates one private editable copy in your own account. Choose
+**Save Level** to keep changes. Use **Open Game** again and look for **Your
+copy** to resume. Opening the list alone does not create a copy. If you
+already have a different game with this name, it stays intact and the new
+copy gets a numbered suffix.
+
+Use Studio **Play** for the preview. The existing Generic Grid export limits
+still apply to side-view games. The sample does not create an Engine lobby.

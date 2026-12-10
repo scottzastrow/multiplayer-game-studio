@@ -4700,10 +4700,17 @@ async function showOpenDialog() {
       }
       projects.get(entry.projectId).levels.push(entry);
     }
+    const starter = payload.starter;
+    if (starter && !projects.has(starter.projectId)) {
+      projects.set(starter.projectId, {
+        projectId: starter.projectId, project: starter, starter: true,
+        levels: [{ starting: true, supported: true, mapId: starter.mapId, model: generic.MODEL }]
+      });
+    }
     for (const project of projects.values()) {
       const { projectId, levels } = project;
       const starting = levels.find(level => level.starting);
-      const activeLevelCount = levels.length;
+      const activeLevelCount = project.starter ? starter.levels : levels.length;
       const disabledReason = !starting ? "No active starting level is designated."
         : !starting.supported && !starting.canAdopt ? `Unsupported starting level: ${starting.reason}`
           : null;
@@ -4722,15 +4729,18 @@ async function showOpenDialog() {
       const details = document.createElement("small");
       const count = `${activeLevelCount} active ${activeLevelCount === 1 ? "level" : "levels"}`;
       const author = project.project?.author ? ` · ${project.project.author}` : "";
-      details.textContent = supported
-        ? `${count} · ${starting.model === generic.MODEL ? "Generic Grid v1" : "Astraeum Floor model"}${author}`
+      const copy = projectId === starter?.projectId ? "Your copy · " : "";
+      details.textContent = project.starter
+        ? `Sample${author} · ${count} · ${starter.assets} assets · Open to create your own copy`
+        : supported
+        ? `${copy}${count} · ${starting.model === generic.MODEL ? "Generic Grid v1" : "Astraeum Floor model"}${author}`
         : canAdopt
           ? `${count} · Untyped compatible starting level — explicit Astraeum assignment required${author}`
           : `${count} · ${disabledReason}`;
       text.append(title, details);
       label.append(radio, text);
       radio.addEventListener("change", () => {
-        state.openSelection = { projectId, mapId: starting.mapId, canAdopt };
+        state.openSelection = { projectId, mapId: starting.mapId, canAdopt, starter: project.starter };
         $("#open-selected").disabled = false;
         openMessage("");
       });
@@ -5649,6 +5659,16 @@ async function switchToSelected(saveFirst = false) {
     if (state.openSelection.skyriders) {
       await verifySkyriders(state.openSelection.id);
       return openWorkspace(state.openSelection);
+    }
+    if (state.openSelection.starter) {
+      openMessage("Creating your private copy…");
+      const response = await studioFetch(import.meta.env.BASE_URL + "api/starters/ostrich/copy",
+        { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const result = await response.json();
+      if (!response.ok || result.projectId !== projectId || !isProjectMapId(result.mapId)) {
+        throw new Error(result.error ?? "Could not open your starter copy.");
+      }
+      identity.mapId = result.mapId;
     }
     if (canAdopt) {
       const response = await studioFetch(`${mapUrl(identity)}/model/${ASTRAEUM_MODEL}`, { method: "POST" });
