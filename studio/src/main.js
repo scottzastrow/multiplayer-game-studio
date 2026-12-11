@@ -1,4 +1,5 @@
 import { editorContext } from "../extensions/assistance-context.js";
+import { mountLogout } from "./logout.js";
 import { mountAssistance } from "./assistance.js";
 import { attachTilePicker } from "./tile-picker.js";
 import { TILE_SLOTS, planTilePaint, resizeTilePaint, tileParts } from "../extensions/tile-paint.js";
@@ -4863,6 +4864,18 @@ let workspace;
 let leavingWorkspace = false;
 const hasDraft = () => workspace ? workspace.dirty() : state.document && dirty();
 const saveDraft = () => workspace ? workspace.save() : save();
+if (import.meta.env.BASE_URL === "/studio/") {
+  mountLogout({
+    hasChanges: () => hasDraft() || (!workspace && (state.document && !state.persisted ||
+      state.fillPreview || state.boundaryDraft || state.pointerMode)),
+    busy: () => state.saving || state.switching || state.creating || state.levelBusy || state.exporting || workspace?.busy,
+    save: saveDraft,
+    leave: () => {
+      leavingWorkspace = true;
+      location.replace("/");
+    }
+  });
+}
 function openWorkspace(selection) {
   const url = new URL("./", location.href);
   if (selection.skyriders) url.searchParams.set("skyriders", selection.id || "sample");

@@ -1,10 +1,12 @@
 // Locations in the shared Studio toolbar and the signed-in Engine header.
 const engine = "Click Go to Engine in Studio’s top toolbar, immediately to the right of your game’s name.";
 const studio = "Click Go to Studio in the signed-in Engine header, beside Multiplayer Game Engine.";
+const logout = "Click Log out in Studio’s top toolbar, beside Go to Engine.";
 const clarify = "Which button or feature are you trying to find?";
 export const navigationFacts = engine + " " + studio;
 
 const locations = new Map([
+  ["log out", logout],
   ["open game", "Click Open Game in Studio’s top toolbar, next to New Game."],
   ["new game", "Click New Game in Studio’s top toolbar, next to Open Game."],
   ["inspector", "Click Inspector beside AI Assistance at the top of the right-hand panel."],
@@ -28,6 +30,7 @@ function location(text) {
   const control = q.replace(/^(?:in (?:studio|the editor) )?/, "")
     .replace(/^(?:where (?:is|can i find|do i find)|how (?:do|can) i (?:find|open)|show me|find) (?:the )?/, "")
     .replace(/ (?:tab|button|link)$/, "");
+  if (/^(?:(?:how|where) (?:do|can) i |where is (?:the )?)?(?:log ?out|sign ?out)(?: (?:of|from|in) (?:the )?(?:online )?studio)?(?: button)?$/.test(q)) return logout;
   if (locations.has(control)) return locations.get(control);
   if (/\b(?:export\w*|import\w*|publish\w*|upload\w*|zip|deploy\w*|install\w*)\b/.test(q)) return;
   if (/\b(?:switch|go|toggle|move) (?:back and forth )?between (?:the )?(?:studio and (?:the )?engine|engine and (?:the )?studio)$/.test(q)) return navigationFacts;

@@ -225,6 +225,7 @@ let originals,
   activeAsset = "stone",
   lastSelection;
 const images = new WeakMap();
+export { busy };
 export const dirty = () => arena && (art !== savedArt || JSON.stringify(arena) !== saved);
 const assetName = (id) =>
   id

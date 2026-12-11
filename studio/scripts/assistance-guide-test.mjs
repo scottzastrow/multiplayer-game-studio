@@ -126,6 +126,9 @@ for (const q of ["Can I get my flying game to Engine?", "How do I export my game
   assert.ok(guide.topics.includes("export"), q);
   assert.equal(guide.navigation, undefined, q);
 }
+for (const q of ["How do I log out of Studio?", "where is the logout button?", "sign out"]) {
+  assert.equal(prepareGuide(q, grid).navigation, "Click Log out in Studio’s top toolbar, beside Go to Engine.");
+}
 console.log("Navigation passed for both directions, follow-ups, ambiguous buttons and genuine export questions.");
 service.close();
 
