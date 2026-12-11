@@ -1,0 +1,308 @@
+{
+  "project": "Joust",
+  "author": "Scott Zastrow",
+  "assetCount": 43,
+  "assets": [
+    {
+      "name": "Colorized rock 01 platform",
+      "filename": "colorized-rock-01-platform.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 02 platform",
+      "filename": "colorized-rock-02-platform.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 04 platform",
+      "filename": "colorized-rock-04-platform.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 05 platform",
+      "filename": "colorized-rock-05-platform.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 06 platform",
+      "filename": "colorized-rock-06-platform.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 07 platform",
+      "filename": "colorized-rock-07-platform.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 08 boulder",
+      "filename": "colorized-rock-08-boulder.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 09 platform",
+      "filename": "colorized-rock-09-platform.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 10 platform",
+      "filename": "colorized-rock-10-platform.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 11 platform",
+      "filename": "colorized-rock-11-platform.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 12 platform",
+      "filename": "colorized-rock-12-platform.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 13 boulder",
+      "filename": "colorized-rock-13-boulder.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Colorized rock 14 ground",
+      "filename": "colorized-rock-14-ground.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Joust platform boulder",
+      "filename": "joust-platform-boulder.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Joust platform long",
+      "filename": "joust-platform-long.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Lava plain 10 tile loop",
+      "filename": "lava-plain-10-tile-loop.gif",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "Lava panorama and animation created with ChatGPT"
+    },
+    {
+      "name": "Pixellab Looping side view walk cycle 1796684227169",
+      "filename": "pixellab-Looping-side-view-walk-cycle---1796684227169.gif",
+      "type": "character",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rider air idle left",
+      "filename": "rider-air-idle-left.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rider flap left v3",
+      "filename": "rider-flap-left-v3.gif",
+      "type": "character",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rider idle left.png",
+      "filename": "rider-idle-left.png.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rider idle left2",
+      "filename": "rider-idle-left2.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rider walk left",
+      "filename": "rider-walk-left.gif",
+      "type": "character",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 01 flat",
+      "filename": "rock-01-flat.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 02 boulder",
+      "filename": "rock-02-boulder.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 03 flat",
+      "filename": "rock-03-flat.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 04 flat",
+      "filename": "rock-04-flat.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 05 flat",
+      "filename": "rock-05-flat.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 06 boulder",
+      "filename": "rock-06-boulder.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 07 boulder",
+      "filename": "rock-07-boulder.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 08 flat",
+      "filename": "rock-08-flat.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 09 flat",
+      "filename": "rock-09-flat.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 10 boulder",
+      "filename": "rock-10-boulder.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 11 boulder",
+      "filename": "rock-11-boulder.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 12 boulder",
+      "filename": "rock-12-boulder.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 13 boulder",
+      "filename": "rock-13-boulder.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 14 boulder",
+      "filename": "rock-14-boulder.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 15 flat",
+      "filename": "rock-15-flat.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 16 flat",
+      "filename": "rock-16-flat.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 17 small",
+      "filename": "rock-17-small.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 18 small",
+      "filename": "rock-18-small.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 19 small",
+      "filename": "rock-19-small.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 20 small",
+      "filename": "rock-20-small.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    },
+    {
+      "name": "Rock 21 small",
+      "filename": "rock-21-small.png",
+      "type": "prop",
+      "author": "Scott Zastrow",
+      "source": "pixelLab"
+    }
+  ]
+}
