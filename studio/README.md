@@ -820,11 +820,12 @@ copy** to resume. Opening the list alone does not create a copy. If you
 already have a different game with this name, it stays intact and the new
 copy gets a numbered suffix.
 
-To bring new starter artwork into an existing copy, choose **Get starter artwork**
-beside **Import Assets** in the asset palette. Pick individual files or **Select
-all**, then **Add selected**. The list includes any starter artwork missing from
-your palette, including pieces you previously removed. Added artwork retains its
-credits and default collider. You can keep editing your current level.
+Published Joust artwork is delivered automatically to every existing starter
+copy and is included when a new account opens Joust. Refresh an open editor
+after saving drafts to see newly delivered pieces in the asset palette.
+Your levels, imported artwork and existing collider settings stay yours.
+If you later remove a starter piece, **Get starter artwork** lets you add it
+back whenever you choose.
 
 Use Studio **Play** for the preview. The existing Generic Grid export limits
 still apply to side-view games. The sample does not create an Engine lobby.

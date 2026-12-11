@@ -1,4 +1,5 @@
 import { createAssistance } from "./extensions/assistance.mjs";
+import { distributeHostedArtwork } from "./hosted-starter-artwork.mjs";
 import { loadStarter } from "./ostrich-starter.mjs";
 import { tmpdir } from "node:os";
 import { mkdtempSync } from "node:fs";
@@ -1573,6 +1574,7 @@ function openWorkspace(databasePath, gamesDirectory) {
           return;
         }
         if (request.method === "GET" && !action) {
+          if (projectId === starter?.summary.projectId) starter.distribute(database, projectAssetsDirectory(projectId));
           const assets = rowsForProjectAssets(projectId);
           const starterArtwork = projectId === starter?.summary.projectId
             ? starter.missing(new Set(assets.map(asset => asset.assetId))) : undefined;
@@ -1799,7 +1801,8 @@ function openWorkspace(databasePath, gamesDirectory) {
 
 const publicOrigin = process.env.STUDIO_PUBLIC_ORIGIN;
 const verifyStarter = process.argv[2] === "--verify-ostrich-starter";
-const starter = publicOrigin || verifyStarter
+const distributeStarters = process.argv[2] === "--distribute-joust-artwork";
+const starter = publicOrigin || verifyStarter || distributeStarters
   ? loadStarter(process.env.STUDIO_OSTRICH_STARTER ?? resolve(root, "starter-data/ostrich/starter.json.gz"))
   : null;
 if (verifyStarter) {
@@ -1815,6 +1818,13 @@ if (verifyStarter) {
   process.exit(0);
 }
 const workspacesDirectory = resolve(process.env.STUDIO_WORKSPACES_PATH ?? resolve(dirname(databasePath), "accounts"));
+if (distributeStarters || (publicOrigin && starter)) {
+  if (!starter) throw new Error("No Joust starter installed.");
+  const { copies, added, failures } = distributeHostedArtwork(workspacesDirectory, starter);
+  for (const failure of failures) console.error("Joust palette distribution:", failure);
+  console.log(`Joust distribution: ${copies} existing copies, ${added} artwork additions, ${failures.length} failures, ${starter.summary.assets} starter assets.`);
+  if (distributeStarters) process.exit(failures.length ? 1 : 0);
+}
 if (!publicOrigin) mkdirSync(dataDirectory, { recursive: true });
 const localWorkspace = publicOrigin ? null : openWorkspace(databasePath, gamesDirectory);
 

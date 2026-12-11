@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readOstrichStarter } from "../../tools/read-ostrich-starter.mjs";
@@ -136,12 +137,6 @@ try {
   });
   assert.equal(extra.status, 201);
   const crate = (await extra.json()).assets[0];
-  studio.kill();
-  await once(studio, "exit");
-  cpSync(resolve(source, "studio.sqlite"), resolve(local, "studio/data/studio.sqlite"));
-  cpSync(resolve(source, "games", projectId), resolve(local, "games", projectId), { recursive: true });
-  writeFileSync(starterPath, readOstrichStarter(local, projectId).data);
-  address = await launch();
   const update = "/api/starters/ostrich/artwork";
   const palette = projects + "/" + id + "/assets";
   const owned = async who => (await api(palette, who)).json();
@@ -158,16 +153,37 @@ try {
     assert.equal(res.status, 200);
     return res.json();
   };
+  const existingCrateResponse = await api(palette, "second", {
+    method: "POST", headers: { Origin: origin, "X-Studio-Workspace": other, "Content-Type": "application/json" },
+    body: JSON.stringify({ filename: "crate.png", data: readFileSync("games/astraeum-tower/assets/crate.png").toString("base64"),
+      name: "My crate", category: "prop", author: "Other artist", source: "Private import",
+      collision: { x: 2, y: 2, width: 4, height: 4 } })
+  });
+  assert.equal(existingCrateResponse.status, 201);
+  const existingCrate = (await existingCrateResponse.json()).assets[0];
   const before = await sections();
+  studio.kill();
+  await once(studio, "exit");
+  cpSync(resolve(source, "studio.sqlite"), resolve(local, "studio/data/studio.sqlite"));
+  cpSync(resolve(source, "games", projectId), resolve(local, "games", projectId), { recursive: true });
+  writeFileSync(starterPath, readOstrichStarter(local, projectId).data);
+  // Older deployed copies predate delivery receipts. This account already owns the
+  // newly published image with its own credit and collider.
+  const secondDb = new DatabaseSync(resolve(directory, "accounts", other, "studio.sqlite"));
+  try { secondDb.exec("DROP TABLE joust_starter_deliveries"); } finally { secondDb.close(); }
+  address = await launch();
+
   assert.equal((await post(copy, "first", {})).status, 200);
-  assert.equal((await owned("first")).starterArtwork.length, 2);
+  // Read individual images before opening the palette: startup delivered to the offline copy.
+  assert.equal((await api(palette + "/" + crate.assetId, "first")).status, 200);
+  assert.equal((await owned("first")).starterArtwork.length, 1);
   assert.equal((await post(update, "unknown", select)).status, 401);
   assert.equal((await post(update, "second", select)).status, 403);
   assert.equal((await post(update, "first", select, "https://other.example")).status, 403);
   assert.equal((await post(update, "first", { assetIds: [crate.assetId, "invalid"] })).status, 400);
-  assert.deepEqual((await owned("first")).assets, [custom]);
+  assert.equal((await owned("first")).assets.length, 2);
   const add = await post(update, "first", select);
-  assert.deepEqual(await add.json(), { added: 1 });
+  assert.deepEqual(await add.json(), { added: 0 });
   assert.equal((await api(art, "first")).status, 404);
   const result = await owned("first");
   assert.deepEqual(result.starterArtwork.map(a => a.assetId), [assetId]);
@@ -179,10 +195,19 @@ try {
   assert.deepEqual(await (await post(update, "first", select)).json(), { added: 0 });
   assert.deepEqual(await sections(), before);
   assert.deepEqual((await owned("first")).assets.find(row => row.assetId === custom.assetId), custom);
-  assert.equal((await owned("second")).assets.length, 1);
-  assert.equal((await api(palette + "/" + crate.assetId, "second")).status, 404);
+  assert.equal((await owned("second")).assets.length, 2);
+  assert.deepEqual((await owned("second")).assets.find(row => row.assetId === crate.assetId), existingCrate);
+  assert.equal((await api(palette + "/" + crate.assetId, "second")).status, 200);
   assert.deepEqual(await (await post(update, "first", { assetIds: [assetId] })).json(), { added: 1 });
   assert.deepEqual((await owned("first")).starterArtwork, []);
+  accounts.set("third", "new-account-after-publication");
+  const newWorkspace = await api(projects, "third");
+  const newCopy = await api(copy, "third", { method: "POST", headers: { Origin: origin, "X-Studio-Workspace": newWorkspace.headers.get("X-Studio-Workspace") } });
+  assert.equal(newCopy.status, 201);
+  assert.equal((await owned("third")).assets.length, 2);
+  assert.deepEqual((await owned("third")).starterArtwork, []);
+  assert.equal((await api(palette + "/" + custom.assetId, "third")).status, 404);
+  console.log("New and existing accounts received published Joust artwork automatically.");
   console.log("Starter upgrades passed: opt-in selection, original bytes and colliders, retries, preserved maps and isolated accounts.");
   accounts.delete("first");
   assert.equal((await api(projects, "first")).status, 401);
