@@ -63,24 +63,53 @@ export function loadStarter(path) {
         throw new TypeError("Select artwork from the installed Joust starter.");
       }
       const selected = new Set(ids);
-      const addedFiles = [], addedDirectories = [];
-      database.exec("BEGIN IMMEDIATE");
-      try {
-        const owned = new Set(database.prepare("SELECT asset_id FROM project_assets WHERE project_id=?").all(projectId).map(r => r.asset_id));
-        const missing = assets.filter(row => selected.has(row.asset_id) && !owned.has(row.asset_id));
-        installArtwork(spec, missing, database, directory, addedFiles, addedDirectories);
-        database.exec("COMMIT");
-        return missing.length;
-      } catch (error) {
-        // Keep the write lock until files introduced by this transaction are gone.
-        try {
-          for (const file of addedFiles.reverse()) unlinkSync(file);
-          for (const dir of addedDirectories.reverse()) rmdirSync(dir);
-        } finally { database.exec("ROLLBACK"); }
-        throw error;
-      }
+      return updateArtwork(spec, database, directory, selected);
+    },
+    distribute(database, directory) {
+      return updateArtwork(spec, database, directory);
     }
   };
+}
+
+// One delivery per content ID keeps a later palette deletion local to its owner.
+function deliveryTable(database) {
+  database.exec("CREATE TABLE IF NOT EXISTS joust_starter_deliveries (asset_id TEXT PRIMARY KEY)");
+}
+
+function recordDeliveries(database, rows) {
+  const insert = database.prepare("INSERT OR IGNORE INTO joust_starter_deliveries (asset_id) VALUES (?)");
+  for (const row of rows) insert.run(row.asset_id);
+}
+
+function updateArtwork(spec, database, directory, selected) {
+  const addedFiles = [], addedDirectories = [];
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    let candidates;
+    if (selected) {
+      candidates = spec.assets.filter(row => selected.has(row.asset_id));
+    } else {
+      deliveryTable(database);
+      const delivered = new Set(database.prepare("SELECT asset_id FROM joust_starter_deliveries").all().map(row => row.asset_id));
+      candidates = spec.assets.filter(row => !delivered.has(row.asset_id));
+    }
+    let count = 0;
+    if (candidates.length) {
+      const owned = new Set(database.prepare("SELECT asset_id FROM project_assets WHERE project_id=?").all(projectId).map(r => r.asset_id));
+      const missing = candidates.filter(row => !owned.has(row.asset_id));
+      installArtwork(spec, missing, database, directory, addedFiles, addedDirectories);
+      if (!selected) recordDeliveries(database, candidates);
+      count = missing.length;
+    }
+    database.exec("COMMIT");
+    return count;
+  } catch (error) {
+    try {
+      for (const file of addedFiles.reverse()) unlinkSync(file);
+      for (const dir of addedDirectories.reverse()) rmdirSync(dir);
+    } finally { database.exec("ROLLBACK"); }
+    throw error;
+  }
 }
 
 function copyStarter(spec, { database, gamesDirectory, runtime, validate }) {
@@ -114,6 +143,8 @@ function copyStarter(spec, { database, gamesDirectory, runtime, validate }) {
       `INSERT INTO ${table} (project_id,${fields}) VALUES (?,${values.map(() => "?").join(",")})`).run(projectId, ...values);
     insert("projects", "name,name_key,author,model,created_at", [name, key(), project.author, MODEL, createdAt]);
     installArtwork(spec, assets, database, join(folder, "assets"), [], []);
+    deliveryTable(database);
+    recordDeliveries(database, assets);
     for (const map of maps) insert("maps", "map_id,document_json,updated_at,model", [map.map_id, map.document_json, createdAt, MODEL]);
     insert("project_levels", "starting_map_id", [start]);
     for (const id of new Set(sections.map(s => s.level_map_id))) insert("level_section_sets", "level_map_id", [id]);
