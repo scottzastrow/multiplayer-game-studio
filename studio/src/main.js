@@ -117,7 +117,10 @@ const SECTION_DIRECTIONS = Object.freeze({
   south: { x: 0, y: 1 }, west: { x: -1, y: 0 }
 });
 const $ = selector => document.querySelector(selector);
-$("#game-engine-link").hidden = import.meta.env.BASE_URL === "/";
+if (import.meta.env.DEV) {
+  $("#game-engine-link").href = import.meta.env.VITE_ENGINE_URL || `${location.protocol}//${location.hostname}:5173/`;
+}
+$("#game-engine-link").hidden = false;
 const studio = $("#studio");
 const canvas = $("#map-canvas");
 const context = canvas.getContext("2d", { alpha: false });
