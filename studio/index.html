@@ -538,6 +538,7 @@
       <footer class="asset-dock">
         <div class="palette-heading"><strong>Asset palette</strong><span id="palette-credit">Floor 1 artwork by Anh Nguyen (PixelLab)</span>
           <button id="import-assets" class="button secondary" type="button" disabled>Import Assets</button>
+          <button id="get-starter-artwork" class="button secondary" type="button" hidden>Get starter artwork</button>
           <button id="delete-asset" class="button danger" type="button" disabled>Delete Asset</button>
           <div id="palette-view" class="segmented" role="radiogroup" aria-label="Palette display" data-testid="palette-view">
             <button type="button" role="radio" data-view="large" title="Large thumbnails">Large</button>
@@ -558,6 +559,16 @@
             <button id="asset-delete-confirm" class="button danger" type="submit">Delete Asset</button>
           </div>
         </form>
+      </dialog>
+      <dialog id="starter-artwork-dialog" aria-labelledby="starter-artwork-title">
+        <h2 id="starter-artwork-title">Get starter artwork</h2>
+        <p id="starter-artwork-status" role="status" aria-live="polite"></p>
+        <label id="starter-artwork-all-row" hidden><input id="starter-artwork-all" type="checkbox"> Select all</label>
+        <div id="starter-artwork-list" role="group" aria-label="Artwork available to add"></div>
+        <div class="dialog-actions">
+          <button id="starter-artwork-close" class="button secondary" type="button">Close</button>
+          <button id="starter-artwork-add" class="button" type="button" disabled>Add selected</button>
+        </div>
       </dialog>
       <dialog id="asset-import-dialog" aria-labelledby="asset-import-title">
         <form id="asset-import-form">

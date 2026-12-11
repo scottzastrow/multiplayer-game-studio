@@ -1,6 +1,7 @@
 // The release owns the starter. Only an explicit, authenticated Open Game action
 // creates a project. Repeated requests must never overwrite a user's progress.
-import { readFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, mkdirSync, rmSync, writeFileSync, lstatSync, renameSync, unlinkSync, rmdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { join, relative } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { sha256, parseAssetUpload, validateImportFields } from "./asset-import.js";
@@ -49,11 +50,41 @@ export function loadStarter(path) {
   }
   const summary = { projectId, mapId: start, name: project.name, author: project.author,
     levels: levels.length, assets: assets.length };
-  return { summary, copy: options => copyStarter(spec, options) };
+  const credits = new Map(imports.map(row => [row.import_id, row]));
+  const artwork = assets.map(row => ({
+    assetId: row.asset_id, name: credits.get(row.import_id).name, file: row.source_path,
+    author: credits.get(row.import_id).author
+  }));
+  return {
+    summary, copy: options => copyStarter(spec, options),
+    missing: owned => artwork.filter(row => !owned.has(row.assetId)),
+    add(database, directory, ids) {
+      if (!Array.isArray(ids) || !ids.length || ids.length > assets.length || ids.some(id => !assetIds.has(id))) {
+        throw new TypeError("Select artwork from the installed Joust starter.");
+      }
+      const selected = new Set(ids);
+      const addedFiles = [], addedDirectories = [];
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        const owned = new Set(database.prepare("SELECT asset_id FROM project_assets WHERE project_id=?").all(projectId).map(r => r.asset_id));
+        const missing = assets.filter(row => selected.has(row.asset_id) && !owned.has(row.asset_id));
+        installArtwork(spec, missing, database, directory, addedFiles, addedDirectories);
+        database.exec("COMMIT");
+        return missing.length;
+      } catch (error) {
+        // Keep the write lock until files introduced by this transaction are gone.
+        try {
+          for (const file of addedFiles.reverse()) unlinkSync(file);
+          for (const dir of addedDirectories.reverse()) rmdirSync(dir);
+        } finally { database.exec("ROLLBACK"); }
+        throw error;
+      }
+    }
+  };
 }
 
 function copyStarter(spec, { database, gamesDirectory, runtime, validate }) {
-  const { project, levels, sections, start, maps, assets, imports } = spec;
+  const { project, levels, sections, start, maps, assets } = spec;
   const folder = join(gamesDirectory, projectId);
   const createdAt = new Date().toISOString();
   let created = false;
@@ -82,19 +113,7 @@ function copyStarter(spec, { database, gamesDirectory, runtime, validate }) {
     const insert = (table, fields, values) => database.prepare(
       `INSERT INTO ${table} (project_id,${fields}) VALUES (?,${values.map(() => "?").join(",")})`).run(projectId, ...values);
     insert("projects", "name,name_key,author,model,created_at", [name, key(), project.author, MODEL, createdAt]);
-    for (const row of imports) {
-      const dir = join(folder, "assets", row.import_id);
-      mkdirSync(dir);
-      write(join(dir, "source-metadata.json"), row.source_metadata);
-      insert("project_asset_imports", "import_id,name,category,author,source,source_filename,source_metadata,metadata_sha256,archive_sha256,created_at",
-        [row.import_id, row.name, row.category, row.author, row.source, row.source_filename, row.source_metadata,
-          row.metadata_sha256, row.archive_sha256, row.created_at]);
-    }
-    for (const row of assets) {
-      write(join(folder, "assets", row.import_id, row.asset_id + row.ext), row.data);
-      insert("project_assets", "asset_id,import_id,source_path,direction,width,height,sha256,collision_json",
-        [row.asset_id, row.import_id, row.source_path, row.direction, row.width, row.height, row.sha256, row.collision_json]);
-    }
+    installArtwork(spec, assets, database, join(folder, "assets"), [], []);
     for (const map of maps) insert("maps", "map_id,document_json,updated_at,model", [map.map_id, map.document_json, createdAt, MODEL]);
     insert("project_levels", "starting_map_id", [start]);
     for (const id of new Set(sections.map(s => s.level_map_id))) insert("level_section_sets", "level_map_id", [id]);
@@ -107,5 +126,53 @@ function copyStarter(spec, { database, gamesDirectory, runtime, validate }) {
     try { database.exec("ROLLBACK"); }
     finally { if (created) rmSync(folder, { recursive: true, force: true }); }
     throw error;
+  }
+}
+
+// Write complete files before publishing their names. A retry may encounter files
+// left by a crash or by a palette deletion. Reuse only byte-identical originals.
+function installArtwork(spec, selected, database, directory, addedFiles, addedDirectories) {
+  if (!selected.length) return;
+  function keepFile(path, bytes) {
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (stat) {
+      requireValid(stat.isFile() && readFileSync(path).equals(bytes), "Existing artwork differs from the starter.");
+      return;
+    }
+    const temporary = join(directory, ".starter-" + randomUUID());
+    try {
+      writeFileSync(temporary, bytes, { flag: "wx" });
+      renameSync(temporary, path);
+      addedFiles.push(path);
+    } finally { rmSync(temporary, { force: true }); }
+  }
+  const groups = new Set(selected.map(row => row.import_id));
+  const existingImport = database.prepare("SELECT metadata_sha256, archive_sha256 FROM project_asset_imports WHERE project_id=? AND import_id=?");
+  const insertImport = database.prepare(`INSERT INTO project_asset_imports
+    (project_id, import_id, name, category, author, source, source_filename, source_metadata, metadata_sha256, archive_sha256, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (const row of spec.imports) {
+    if (!groups.has(row.import_id)) continue;
+    const existing = existingImport.get(projectId, row.import_id);
+    const dir = join(directory, row.import_id);
+    const stat = lstatSync(dir, { throwIfNoEntry: false });
+    if (stat) requireValid(stat.isDirectory(), "Expected a real artwork import directory.");
+    else { mkdirSync(dir); addedDirectories.push(dir); }
+    if (existing) {
+      requireValid(existing.metadata_sha256 === row.metadata_sha256 && existing.archive_sha256 === row.archive_sha256,
+        "An existing import has different source metadata.");
+    } else {
+      insertImport.run(projectId, row.import_id, row.name, row.category, row.author, row.source, row.source_filename,
+        row.source_metadata, row.metadata_sha256, row.archive_sha256, row.created_at);
+    }
+    keepFile(join(dir, "source-metadata.json"), row.source_metadata);
+  }
+  const insertAsset = database.prepare(`INSERT INTO project_assets
+    (project_id, asset_id, import_id, source_path, direction, width, height, sha256, collision_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (const row of selected) {
+    keepFile(join(directory, row.import_id, row.asset_id + row.ext), row.data);
+    insertAsset.run(projectId, row.asset_id, row.import_id, row.source_path, row.direction, row.width, row.height,
+      row.sha256, row.collision_json);
   }
 }

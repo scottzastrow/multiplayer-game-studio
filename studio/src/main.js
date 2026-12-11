@@ -3,6 +3,7 @@ import { mountAssistance } from "./assistance.js";
 import { attachTilePicker } from "./tile-picker.js";
 import { TILE_SLOTS, planTilePaint, resizeTilePaint, tileParts } from "../extensions/tile-paint.js";
 import { renderLayers } from "./layers.js";
+import { configureStarterArtwork } from "./starter-artwork.js";
 import { studioFetch } from "./studio-fetch.js";
 import { createLocalGame, mountLocalPreview } from "@multiplayer-game/local-preview";
 import { ARTWORK_CREDIT } from "../../games/astraeum-tower/src/catalog.js";
@@ -484,7 +485,7 @@ async function loadProjectAssets(projectId, model) {
     }
     images[record.assetId] = image;
   }
-  return { catalog, images, records: payload.assets };
+  return { catalog, images, records: payload.assets, hasStarterArtwork: Array.isArray(payload.starterArtwork) };
 }
 
 const isPlaying = () => state.play.phase !== "idle";
@@ -861,6 +862,7 @@ function refreshChrome({ structure = true } = {}) {
   for (const id of ["save", "play", "open-game", "new-game", "import-assets"]) {
     $(`#${id}`).disabled ||= state.levelBusy || state.switching;
   }
+  $("#get-starter-artwork").disabled = $("#import-assets").disabled;
   $("#delete-asset").disabled = $("#import-assets").disabled || ["select", "tile-paint"].includes(state.tool) ||
     !ASSET_CATALOG[state.placeAssetId]?.importedInfo;
   const levelDisabled = !loaded || isPlaying() || state.saving || state.switching || state.creating || state.levelBusy || pendingGesture;
@@ -5350,6 +5352,17 @@ async function previewAssetUpload(file) {
 }
 
 function configureAssetImport() {
+  configureStarterArtwork({
+    listUrl: () => projectAssetsUrl(state.identity.projectId),
+    async refreshPalette() {
+      const assets = await loadProjectAssets(state.identity.projectId, state.model);
+      activateAssetCatalog(state.model, assets);
+      state.scene.document = null;
+      configurePalette();
+      refreshChrome();
+    },
+    setStatus
+  });
   bindColliderPreview($("#asset-collider-preview"), () => ({
     rect: $("#asset-import-collision").value === "solid" ? pngImportPreview?.rect : null
   }), rect => updateImportCollider(rect));
@@ -5531,6 +5544,8 @@ async function fetchDesign(identity, allowTemplate = false) {
 }
 
 function activateAssetCatalog(modelId, assets) {
+  if (assets.hasStarterArtwork !== undefined) state.hasStarterArtwork = assets.hasStarterArtwork;
+  $("#get-starter-artwork").hidden = !state.hasStarterArtwork;
   const model = modelId === generic.MODEL ? generic : towerProject;
   const assetCatalog = assets.catalog;
   ASSET_CATALOG = assetCatalog;
