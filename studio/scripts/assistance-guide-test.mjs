@@ -98,10 +98,40 @@ assert.doesNotMatch(JSON.stringify(last),/private-name/);
 assert.match(last.input.at(-1).content,/colliderCount/);
 await run("Try again","Ask about the warning.");
 assert.doesNotMatch(JSON.stringify(last.input),/colliderCount|Optional editor context/);
+// The last two turns may include old, incorrect advice. Resolve locations
+// from the user's question and the actual controls, even with export flags.
+const badNavigation = "There isn’t a back to Engine button. Save Level and click Export Game.";
+const toEngine = "Click Go to Engine in Studio’s top toolbar, immediately to the right of your game’s name.";
+const toStudio = "Click Go to Studio in the signed-in Engine header, beside Multiplayer Game Engine.";
+const exportFlags = { ...grid, activeSections: 3, hasPlacedGif: true };
+const callsBeforeDirections = calls;
+for (const q of ["How do I get back to the Engine?", "Where do I click?", "Which one?", "what button where is it"]) {
+  assert.equal(await run(q, badNavigation, exportFlags, "directions"), toEngine, q);
+  assert.equal(calls, callsBeforeDirections);
+}
+assert.equal(await run("How do I go to Studio from Engine?", badNavigation, undefined, "directions"), toStudio);
+assert.equal(await run("Which button?", badNavigation, undefined, "directions"), toStudio);
+assert.equal(await run("what button where is it", badNavigation, undefined, "new-thread"),
+  "Which button or feature are you trying to find?");
+for (const q of ["where's the Go to Engine link?", "get from Studio back to Engine",
+                 "How do I return to the lobby without exporting a ZIP?", "goto engine"]) {
+  assert.equal(prepareGuide(q, exportFlags).navigation, toEngine, q);
+}
+assert.equal(prepareGuide("How do I switch between Studio and Engine?").navigation, toEngine + " " + toStudio);
+assert.match(prepareGuide("Where is the Open Game button?", grid, ["back to Engine"]).navigation, /next to New Game/);
+assert.equal(prepareGuide("Where is that?", grid, ["back to Engine", "How can I set up a collider?"]).navigation, undefined);
+for (const q of ["Can I get my flying game to Engine?", "How do I export my game to Engine?",
+                 "How do I get back to Engine and upload a ZIP?", "Does Engine support heat?"]) {
+  const guide = prepareGuide(q, grid, ["back to Engine"]);
+  assert.ok(guide.topics.includes("export"), q);
+  assert.equal(guide.navigation, undefined, q);
+}
+console.log("Navigation passed for both directions, follow-ups, ambiguous buttons and genuine export questions.");
 service.close();
 
 // Check the advice against the same editor labels and local physics used in Play.
 const ui = readFileSync(new URL("../index.html",import.meta.url),"utf8");
+assert.match(ui, /id="project-name"[^<]*>[^<]*<\/span><\/div>\s*<a id="game-engine-link"[^>]*href="\/"[^>]*>Go to Engine<\/a>/);
 for (const label of ["Attach Heat Field","Heat mode","Uniform","Color Based","Edit Heat Area","Peak damage per second","Tile Paint","Side-view Jump / Flap"]) {
   assert.ok(ui.includes(label),label);
 }
