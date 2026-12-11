@@ -13,6 +13,7 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 
 | Task | Instructions |
 | --- | --- |
+| Log out of hosted Studio? | [Signing out of Studio](#signing-out-of-studio) |
 | Ask for guidance in hosted Studio? | [AI Assistance](#ai-assistance) |
 | Install, start or safely stop Studio? | [Root quick start](../README.md#prerequisites-and-setup) |
 | Set up the kit or restore Astraeum data? | [Kit setup and starter-data status](../README.md#prerequisites-and-setup) |
@@ -39,6 +40,10 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 | Upload/deploy/play online? | [Actual status](#evidence-and-unfinished-features) |
 | How does the ZIP map to the Engine contract? | [Inspected contracts and Engine handoff](docs/GAME-EXPORT-HANDOFF.md) |
 | Prepare Wednesday's handoff? | [Delivery checklist](docs/DEVELOPMENT.md#wednesday-delivery-checklist) |
+
+## Signing out of Studio
+
+Click **Log out** beside **Go to Engine** in the top toolbar. Studio ends your shared Engine session and returns you to the sign-in page. With unsaved game edits, choose **Save and log out**, **Discard and log out**, or **Cancel** to keep editing.
 
 ## AI Assistance
 
