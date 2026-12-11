@@ -1,0 +1,10 @@
+{
+  "repository": "scottzastrow/multiplayer-game-engine",
+  "revision": "d3f74b43f8aee94e8d1e608a33f7834c998aa727",
+  "publicExport": "@multiplayer-game/theme-sdk/adjuncts",
+  "sourceDirectory": "packages/theme-sdk/adjuncts",
+  "files": {
+    "index.mjs": "9d21f4e8ac22064ba3427f04b8710def03eade2c8ea42d084e716c13be72cf99",
+    "language.mjs": "24f4e1e7f75fd391231228ccf00feee25e26650bcf9fb0f79f38d41efdd9903c"
+  }
+}

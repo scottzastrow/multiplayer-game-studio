@@ -834,3 +834,11 @@ back whenever you choose.
 
 Use Studio **Play** for the preview. The existing Generic Grid export limits
 still apply to side-view games. The sample does not create an Engine lobby.
+
+### AI Creator on the adjuncts feature branch
+
+Open a single-section Generic Grid game and choose **AI Creator** next to Inspector. In hosted Studio, describe a feature and choose **Generate draft**. You can also type JavaScript or import a .js file. Review the source, events, capabilities and settings, then choose **Apply to game**. Inspector shows the controls declared by the adjunct. Use **Save Level** to keep your edits.
+
+**Play** previews the behavior. **Export Game** includes each applied .js file and its settings in the playable game ZIP. Use the matching adjunct-enabled Engine branch for hosting. **Download draft ZIP** includes saved active levels, their sections, project artwork and credits, the active document, and the source currently in the editor for handoff. The draft uses a separate format.
+
+The first adapter offers per-tick scoring and match completion on entry into a referenced artwork rectangle. AI Creator identifies requests for missing capabilities. Hosted generation uses the account's existing daily AI allowance. Source import, editing and local Play work in the local Studio checkout.

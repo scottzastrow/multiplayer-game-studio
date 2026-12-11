@@ -847,3 +847,7 @@ Hosted Studio `feat/contextual-inspector` over `3bc43fd`, kit 0.6.0 at
 settings after selection or placement. The Heat Field action reveals heat
 controls even when the receiving object stays selected. The default tab,
 chat history, game data and Engine APIs are unchanged.
+
+### Game-owned adjuncts on the AI Creator branch
+
+Generic Grid is the first adapter for adjunct API 1. It supports tick and zone-entry events, authoritative score additions and normal match completion. Zone references identify placed artwork by level and object ID. Image references identify packaged media. The manifest supports integer, Boolean, choice and reference settings. The game ZIP preserves the source for reviewing a possible native API addition. Supporting another adapter requires corresponding authoritative and preview services and parity tests. Local-only features continue to follow their existing export restrictions.

@@ -1,3 +1,4 @@
+import { generateAdjunct } from "./creator-generation.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { checkedAnswer } from "./assistance-checks.mjs";
 import { prepareGuide } from "./assistance-guide.mjs";
@@ -64,7 +65,7 @@ export function createAssistance({ path, secret, requestAI = fetch, now = Date.n
       db.prepare("DELETE FROM messages WHERE account=? AND project=?").run(account,project);
       return send(response, 200, { messages: [], ...quota });
     }
-    if (action !== "ask" || typeof question !== "string" || !question.trim() || question.length > 2000) {
+    if (!["ask","create"].includes(action) || typeof question !== "string" || !question.trim() || question.length > 2000) {
       return fail(400, "Ask a question using 1 to 2,000 characters.");
     }
     if (/\bsk-[a-z0-9_-]{16,}/i.test(question)) return fail(400, "Remove the API key before sending.");
@@ -72,8 +73,6 @@ export function createAssistance({ path, secret, requestAI = fetch, now = Date.n
     if (active.size >= 4) return fail(429, "Studio is answering other questions. Try again shortly.");
     if (response.destroyed) return;
     const prompt = question.trim();
-    const thread = history.all(account, project);
-    const guide = prepareGuide(prompt, context, thread.map(turn => turn.question));
     // The hosted server is a single Node process. Reserve synchronously,
     // before awaiting the network. Stop and failed attempts count too.
     db.prepare("DELETE FROM usage WHERE day<>?").run(day);
@@ -84,6 +83,16 @@ export function createAssistance({ path, secret, requestAI = fetch, now = Date.n
     response.once("close", () => cancel.abort());
     const emit = event => response.write(JSON.stringify(event) + "\n");
     try {
+      if (action === "create") {
+        try {
+          const draft = await generateAdjunct(requestAI,secret,cancel.signal,prompt,body.references);
+          return send(response,200,{...draft,...limits(account)});
+        } catch (error) {
+          return fail(422,"Draft could not be prepared: " + error.message);
+        }
+      }
+      const thread = history.all(account, project);
+      const guide = prepareGuide(prompt, context, thread.map(turn => turn.question));
       // Verified control locations can be answered immediately. All prompts use
       // the same account limits, thread persistence and response format.
       let upstream;

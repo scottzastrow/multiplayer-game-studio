@@ -57,3 +57,10 @@
   .inspector.ai-open { height: 78dvh; max-height: none; min-height: 390px; }
   #ai-grip { display: none; }
 }
+
+#creator-panel, #adjunct-settings { padding: 10px 12px; }
+#creator-panel label, #adjunct-settings label { display:grid; gap:4px; margin:8px 0; }
+#creator-panel textarea, #creator-panel select { width:100%; box-sizing:border-box; }
+.creator-source, .creator-declaration { font:12px/1.45 monospace; }
+.creator-status { overflow-wrap:anywhere; }
+.creator-score { position:absolute; top:8px; right:8px; background:#18212e; color:white; padding:4px 8px; pointer-events:none; }

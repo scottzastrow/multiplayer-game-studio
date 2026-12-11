@@ -3257,3 +3257,9 @@ a solid PNG and confirm Inspector shows Heat mode and Peak damage per second.
 Verify the existing collider, Undo, re-dropping on the same object, standalone
 fields, keyboard selection, Skyriders artwork and returning to the draft.
 Blank clicks, grid changes, zoom and rejected placements should leave AI open.
+
+### AI Creator adjunct API 1
+
+The branch uses the selected 0.6.0 kit for existing APIs and the Engine feature branch's public adjunct SDK as a companion distribution. The receipt in `engine/artifacts/adjunct-sdk-v1/` records the source revision and checksums. When upgrading, copy the public SDK modules intact and update the receipt. Both runtimes call the same compiler, settings validator and dispatcher. Engine owns the instruction limits and registry. Studio owns the editable declarations and original source in the Generic Grid document. Import validates syntax without evaluating uploaded source in the host process.
+
+Run `node studio/scripts/creator-test.mjs` for SDK integrity, simulated generation, unsupported requests and shared quota checks. Use the existing Studio build, assistance and package checks as well.

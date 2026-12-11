@@ -1,3 +1,4 @@
+import { prepareAdjuncts } from "../../engine/artifacts/adjunct-sdk-v1/index.mjs";
 import { editorContext } from "../extensions/assistance-context.js";
 import { mountLogout } from "./logout.js";
 import { mountAssistance } from "./assistance.js";
@@ -131,6 +132,8 @@ const playHost = $("#play-host");
 let playerSettingsReturnFocus = null;
 let playerControllerStatusTimer = null;
 let connectedPlayNoticeDismissed = false;
+let assistance;
+const emptyAdjuncts = Object.freeze([]);
 const state = {
   artworkPlayerIndex: 0,
   document: null,
@@ -828,6 +831,7 @@ function updateBuildCapacity() {
 }
 
 function refreshChrome({ structure = true } = {}) {
+  assistance?.refreshCreator();
   if (activeSection() && activeSection().document !== state.document) activeSection().document = state.document;
   const loaded = Boolean(state.document);
   updateBuildCapacity();
@@ -4033,6 +4037,9 @@ async function play() {
       playArtwork = await prepareHeatArtwork(playSections, ASSET_CATALOG, state.artwork);
     }
     if (play.run !== preparation) return;
+    if (usesConnectedPreview() && playSections.some(s=>s.document.adjuncts?.length)) {
+      throw new Error("AI Creator preview currently requires one Generic Grid section.");
+    }
     if (usesConnectedPreview()) {
       connected = createConnectedPreview(playSections, { mapId: state.identity.mapId, model: state.model, assetCatalog: ASSET_CATALOG,
         rootDocument: rootSection()?.document, interactionState, playerIndex: state.artworkPlayerIndex,
@@ -6028,13 +6035,12 @@ async function openStudio() {
   await workspace.init(targetId => assistance?.showInspector(targetId));
 }
 
-let assistance;
 openStudio().catch(error => {
   $("#save-state").textContent = "Not loaded";
   $("#save-state").className = "save-state dirty";
   setStatus(`Could not open game: ${error.message}`, true);
 }).then(() => {
-  if (import.meta.env.BASE_URL !== "/studio/" || (!workspace && !state.document)) return;
+  if (!workspace && !state.document) return;
   assistance = mountAssistance(() => {
     if (workspace) return workspace.assistanceContext();
     const meter = $("#build-capacity");
@@ -6044,7 +6050,21 @@ openStudio().catch(error => {
       capacity: meter.classList.contains("over-limit") ? "over" :
         meter.classList.contains("warning") ? "near" : undefined
     };
-  });
+  }, () => {
+    if (workspace || state.model !== generic.MODEL || !state.document || usesConnectedPreview()) return null;
+    return {
+      key:JSON.stringify([state.identity.projectId,state.identity.mapId,state.activeSectionId]),
+      project:state.identity.projectId, level:state.identity.mapId,
+      items:state.document.adjuncts ?? emptyAdjuncts,
+      resources:()=>generic.adjunctResources(state.document,ASSET_CATALOG),
+      document:()=>structuredClone(state.document),
+      apply(items) {
+        if (isPlaying() || state.saving || state.switching) throw new Error("Finish the current operation before applying an adjunct.");
+        prepareAdjuncts(items,"generic-grid",generic.adjunctResources(state.document,ASSET_CATALOG));
+        commitDocument({...state.document,adjuncts:items});
+      }
+    };
+  }, import.meta.env.BASE_URL === "/studio/");
   assistance.switchProject(workspace ? workspace.assistanceProject() : state.identity.projectId);
   if (workspace) window.addEventListener("studio-skyriders-project", () => assistance.switchProject(workspace.assistanceProject()));
 });

@@ -1,3 +1,5 @@
+import { prepareAdjuncts, createAdjunctSession } from "../../../engine/artifacts/adjunct-sdk-v1/index.mjs";
+import { adjunctResources } from "./project.js";
 import { validateMapDefinition } from "@multiplayer-game/theme-sdk";
 import { ASSET_CATALOG, collisionRect, createFloorMap, drawDesign, MODEL, placementColliders } from "./project.js";
 import { bindFlapPointer, canFlap, handleFlapKey, heldMovement, stepSideView } from "./side-view.js";
@@ -69,6 +71,10 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
         const lives = createPlayerLives([{ document: design }], assetCatalog, design, playerIndex, spawn, heat, scrolling,
           (position, radius) => scrolling ? scrolling.isWalkable(position, radius)
             : context.geometry.isWalkable(position.x, position.y, radius));
+        const adjuncts = design.adjuncts?.length ? createAdjunctSession(
+          prepareAdjuncts(design.adjuncts,"generic-grid",adjunctResources(design,assetCatalog))) : null;
+        const scores = new Map(roster.map(p=>[p.accountId,0]));
+        let completed = false;
         let tick = 0;
         return {
           stateSchemaVersion: 1,
@@ -99,6 +105,7 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
           },
           setPlayerPresence() {},
           step(dt, nextTick) {
+            if (completed) return;
             tick = nextTick;
             for (const player of entities.values()) {
               if (player.state.gameOver) continue;
@@ -126,11 +133,16 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
             scrolling?.step(dt);
             heat?.step(dt, entities);
             lives.step(entities, tick, player => presses.delete(player.state.accountId));
+            adjuncts?.step({tick,ticksPerSecond:Math.round(1/dt),levelId:design.id,
+              players:entities.values().map(p=>({id:p.state.accountId,...p.position,points:scores.get(p.state.accountId)})),
+              addScore(id,n) { scores.set(id,scores.get(id)+n); },
+              finish() { completed=true; context.requestCompletion({kind:"match",reason:"adjunct-complete"}); }
+            });
           },
-          snapshot() { return { tick, ...(heat ? { heat: heat.snapshot() } : {}),
+          snapshot() { return { tick, ...(adjuncts ? {scores:Object.fromEntries(scores),completed} : {}), ...(heat ? { heat: heat.snapshot() } : {}),
             ...(scrolling ? { scrollingBackground: scrolling.snapshot() } : {}), players: entities.values().map(player =>
             ({ position: player.position, state: player.state })) }; },
-          results() { return { tick }; },
+          results() { return { tick, ...(adjuncts ? {scores:Object.fromEntries(scores),completed} : {}) }; },
           dispose() { inputs.clear(); presses.clear(); }
         };
       }
@@ -239,6 +251,8 @@ export function genericSkin(design, assetCatalog = ASSET_CATALOG, artwork = null
       const scrolling = createScrollingBackground([{ document: design }], assetCatalog, artwork, playerIndex);
       const heatScene = createGenericHeat([{ document: design }], assetCatalog, artwork, scrolling);
       const heatHud = mountHeatHud(slot);
+      const scoreHud = design.adjuncts?.length ? document.createElement("output") : null;
+      if (scoreHud) { scoreHud.className="creator-score"; slot.append(scoreHud); }
       let controlMode = preferredControlMode;
       const keys = new Set();
       const dispatchMovement = () => host.dispatchInput(heldMovement(keys));
@@ -276,7 +290,9 @@ export function genericSkin(design, assetCatalog = ASSET_CATALOG, artwork = null
         handleViewport() {},
         render() {
           if (!snapshot) return;
-          dispatchMovement();
+          if (scoreHud) scoreHud.textContent = (snapshot.completed ? "Match complete · " : "") +
+            "Score " + (snapshot.scores?.player ?? 0);
+          if (!snapshot.completed) dispatchMovement();
           const viewportWidth = Math.max(1, canvas.clientWidth);
           const viewportHeight = Math.max(1, canvas.clientHeight);
           const pixelRatio = window.devicePixelRatio || 1;
@@ -326,7 +342,7 @@ export function genericSkin(design, assetCatalog = ASSET_CATALOG, artwork = null
           canvas.dataset.pixelRatio = String(pixelRatio);
           canvas.dataset.tick = String(snapshot.tick);
         },
-        dispose() { neutral(); listeners.abort(); playerRenderer.dispose(); heatHud?.dispose(); canvas.remove(); }
+        dispose() { neutral(); listeners.abort(); playerRenderer.dispose(); heatHud?.dispose(); scoreHud?.remove(); canvas.remove(); }
       };
     }
   };
