@@ -1379,6 +1379,19 @@ function openWorkspace(databasePath, gamesDirectory) {
         return send(response, 500, { error: "Could not create your starter copy. Your existing games are unchanged." });
       }
     }
+    if (path === "/api/starters/ostrich/artwork") {
+      if (!starter || !projectExists(starter.summary.projectId)) return send(response, 404, { error: "Open your Joust starter copy first." });
+      if (request.method !== "POST") return send(response, 405, { error: "Use POST to add selected artwork." });
+      try {
+        const body = await readJson(request);
+        const added = starter.add(database, projectAssetsDirectory(starter.summary.projectId), body?.assetIds);
+        return send(response, 200, { added });
+      } catch (error) {
+        if (error instanceof SyntaxError || error instanceof TypeError) return send(response, 400, { error: "Select valid artwork from the Joust starter." });
+        console.error("Starter artwork update failed:", error.message);
+        return send(response, 500, { error: "Could not add the selected starter artwork. Reopen the artwork list to retry." });
+      }
+    }
     if (path === "/api/skyriders" || path === "/api/skyriders/export") {
       const { skyridersRequest } = await import("../games/skyriders/workspace.mjs");
       return skyridersRequest({path,request,response,send,readJson,database});
@@ -1560,7 +1573,10 @@ function openWorkspace(databasePath, gamesDirectory) {
           return;
         }
         if (request.method === "GET" && !action) {
-          send(response, 200, { assets: rowsForProjectAssets(projectId) });
+          const assets = rowsForProjectAssets(projectId);
+          const starterArtwork = projectId === starter?.summary.projectId
+            ? starter.missing(new Set(assets.map(asset => asset.assetId))) : undefined;
+          send(response, 200, { assets, starterArtwork });
           return;
         }
         if (request.method === "GET" && action?.startsWith("asset-")) {

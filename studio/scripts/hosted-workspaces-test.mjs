@@ -128,6 +128,62 @@ try {
   assert.equal((await api(art, "second")).status, 200);
   assert.deepEqual(readFileSync(starterPath), snapshot.data);
   console.log("Protected starter, isolated copies, name conflict, missing art and repeat opens passed.");
+  // Upgrade the installed starter after both accounts already own a copy.
+  const extra = await post(assets, "first", {
+    filename: "crate.png", data: readFileSync("games/astraeum-tower/assets/crate.png").toString("base64"),
+    name: "Crate", category: "prop", author: "Fixture artist", source: "Test fixture",
+    collision: { x: 1, y: 1, width: 8, height: 8 }
+  });
+  assert.equal(extra.status, 201);
+  const crate = (await extra.json()).assets[0];
+  studio.kill();
+  await once(studio, "exit");
+  cpSync(resolve(source, "studio.sqlite"), resolve(local, "studio/data/studio.sqlite"));
+  cpSync(resolve(source, "games", projectId), resolve(local, "games", projectId), { recursive: true });
+  writeFileSync(starterPath, readOstrichStarter(local, projectId).data);
+  address = await launch();
+  const update = "/api/starters/ostrich/artwork";
+  const palette = projects + "/" + id + "/assets";
+  const owned = async who => (await api(palette, who)).json();
+  const select = { assetIds: [crate.assetId] };
+  const personal = await post(palette, "first", {
+    filename: "barrel.png", data: readFileSync("games/astraeum-tower/assets/barrel.png").toString("base64"),
+    name: "My barrel", category: "prop", author: "My credit", source: "My own import",
+    collision: { x: 2, y: 2, width: 5, height: 5 }
+  });
+  assert.equal(personal.status, 201);
+  const custom = (await personal.json()).assets[0];
+  const sections = async () => {
+    const res = await api(projects + "/" + id + "/levels/" + spec.start + "/sections", "first");
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const before = await sections();
+  assert.equal((await post(copy, "first", {})).status, 200);
+  assert.equal((await owned("first")).starterArtwork.length, 2);
+  assert.equal((await post(update, "unknown", select)).status, 401);
+  assert.equal((await post(update, "second", select)).status, 403);
+  assert.equal((await post(update, "first", select, "https://other.example")).status, 403);
+  assert.equal((await post(update, "first", { assetIds: [crate.assetId, "invalid"] })).status, 400);
+  assert.deepEqual((await owned("first")).assets, [custom]);
+  const add = await post(update, "first", select);
+  assert.deepEqual(await add.json(), { added: 1 });
+  assert.equal((await api(art, "first")).status, 404);
+  const result = await owned("first");
+  assert.deepEqual(result.starterArtwork.map(a => a.assetId), [assetId]);
+  const installed = result.assets.find(row => row.assetId === crate.assetId);
+  assert.deepEqual(installed.collision, crate.collision);
+  assert.equal(installed.author, crate.author);
+  assert.deepEqual(Buffer.from(await (await api(palette + "/" + crate.assetId, "first")).arrayBuffer()),
+    readFileSync("games/astraeum-tower/assets/crate.png"));
+  assert.deepEqual(await (await post(update, "first", select)).json(), { added: 0 });
+  assert.deepEqual(await sections(), before);
+  assert.deepEqual((await owned("first")).assets.find(row => row.assetId === custom.assetId), custom);
+  assert.equal((await owned("second")).assets.length, 1);
+  assert.equal((await api(palette + "/" + crate.assetId, "second")).status, 404);
+  assert.deepEqual(await (await post(update, "first", { assetIds: [assetId] })).json(), { added: 1 });
+  assert.deepEqual((await owned("first")).starterArtwork, []);
+  console.log("Starter upgrades passed: opt-in selection, original bytes and colliders, retries, preserved maps and isolated accounts.");
   accounts.delete("first");
   assert.equal((await api(projects, "first")).status, 401);
   console.log("Hosted workspaces passed: private projects and artwork, wrong-origin writes, stale tabs and revocation.");
