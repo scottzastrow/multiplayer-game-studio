@@ -11,6 +11,7 @@
       <header class="toolbar">
         <div class="brand"><span class="brand-mark">W</span><strong>Web Studio</strong><span id="project-name" class="project-name">Astraeum Tower · Floor 1</span></div>
         <a id="game-engine-link" class="button secondary" href="/" hidden>Go to Engine</a>
+        <button id="studio-logout" class="button secondary" type="button" hidden>Log out</button>
         <div id="build-capacity" class="build-capacity" hidden>
           <span id="build-capacity-label">Build Capacity</span>
           <progress id="build-capacity-meter" max="4096" value="0" aria-labelledby="build-capacity-label" aria-describedby="build-capacity-status"></progress>
@@ -102,6 +103,15 @@
           <p id="player-settings-note"></p>
           <div class="dialog-actions">
             <button id="player-settings-close" class="button primary" type="button">Done</button>
+          </div>
+        </dialog>
+        <dialog id="logout-dialog" aria-labelledby="logout-title" aria-describedby="logout-message">
+          <h2 id="logout-title">Log out</h2>
+          <p id="logout-message" role="status"></p>
+          <div class="dialog-actions">
+            <button id="logout-cancel" class="button secondary" type="button" autofocus>Cancel</button>
+            <button id="logout-save" class="button primary" type="button">Save and log out</button>
+            <button id="logout-confirm" class="button danger" type="button">Discard and log out</button>
           </div>
         </dialog>
         <dialog id="open-dialog" aria-labelledby="open-dialog-title">
