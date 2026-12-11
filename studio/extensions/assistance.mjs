@@ -72,15 +72,8 @@ export function createAssistance({ path, secret, requestAI = fetch, now = Date.n
     if (active.size >= 4) return fail(429, "Studio is answering other questions. Try again shortly.");
     if (response.destroyed) return;
     const prompt = question.trim();
-    const previous = history.all(account,project).slice(-2);
-    const input = previous.flatMap(({question,answer}) => [
-      { role: "user", content: question.slice(0,800) }, { role: "assistant", content: answer.slice(0,1400) }
-    ]);
-    const guide = prepareGuide(prompt, context, previous.at(-1)?.question);
-    const summary = Object.keys(guide.context).length ? "Optional editor context " + JSON.stringify(guide.context) + "\n" : "";
-    input.push({ role: "user", content: summary + prompt });
-    const params = { model: "gpt-5.4-mini", instructions: guide.instructions, input,
-      max_output_tokens: 900, store: false, stream: true };
+    const thread = history.all(account, project);
+    const guide = prepareGuide(prompt, context, thread.map(turn => turn.question));
     // The hosted server is a single Node process. Reserve synchronously,
     // before awaiting the network. Stop and failed attempts count too.
     db.prepare("DELETE FROM usage WHERE day<>?").run(day);
@@ -91,35 +84,47 @@ export function createAssistance({ path, secret, requestAI = fetch, now = Date.n
     response.once("close", () => cancel.abort());
     const emit = event => response.write(JSON.stringify(event) + "\n");
     try {
-      const upstream = await requestAI("https://api.openai.com/v1/responses", {
-        method: "POST", redirect: "error", signal: cancel.signal,
-        headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
-        body: JSON.stringify(params)
-      });
-      if (!upstream.ok) {
-        await upstream.body?.cancel();
-        if ([401,403].includes(upstream.status)) return fail(503, "AI access needs an administrator to check the Studio key and permissions.");
-        if (upstream.status === 429) return fail(503, "The AI provider reached a usage limit. Try later or contact the administrator.");
-        return fail(503, "AI Assistance is temporarily unavailable. Try again later.");
+      // Verified control locations can be answered immediately. All prompts use
+      // the same account limits, thread persistence and response format.
+      let upstream;
+      if (!guide.navigation) {
+        const input = thread.slice(-2).flatMap(({question,answer}) => [
+          { role: "user", content: question.slice(0,800) }, { role: "assistant", content: answer.slice(0,1400) }
+        ]);
+        const summary = Object.keys(guide.context).length ? "Optional editor context " + JSON.stringify(guide.context) + "\n" : "";
+        input.push({ role: "user", content: summary + prompt });
+        const params = { model: "gpt-5.4-mini", instructions: guide.instructions, input,
+          max_output_tokens: 900, store: false, stream: true };
+        upstream = await requestAI("https://api.openai.com/v1/responses", {
+          method: "POST", redirect: "error", signal: cancel.signal,
+          headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
+          body: JSON.stringify(params)
+        });
+        if (!upstream.ok) {
+          await upstream.body?.cancel();
+          if ([401,403].includes(upstream.status)) return fail(503, "AI access needs an administrator to check the Studio key and permissions.");
+          if (upstream.status === 429) return fail(503, "The AI provider reached a usage limit. Try later or contact the administrator.");
+          return fail(503, "AI Assistance is temporarily unavailable. Try again later.");
+        }
       }
       response.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8",
         "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no", "X-Content-Type-Options": "nosniff" });
       emit(limits(account));
-      let answer = "";
-      // Hold only focused, checkable replies until validation. Never expose
-      // incorrect partial advice or replace an upstream refusal with guidance.
-      let refused = false;
-      for await (const { type, delta } of replyText(upstream.body)) {
-        if (type === "response.refusal.delta") refused = true;
-        answer += delta;
-        if (answer.length > 12000 || cancel.signal.aborted) throw new Error("Reply stopped");
-        if (!guide.check) emit({ delta });
+      let answer = guide.navigation ?? "";
+      if (upstream) {
+        // Hold only focused, checkable replies until validation. Never expose
+        // incorrect partial advice or replace an upstream refusal with guidance.
+        let refused = false;
+        for await (const { type, delta } of replyText(upstream.body)) {
+          if (type === "response.refusal.delta") refused = true;
+          answer += delta;
+          if (answer.length > 12000 || cancel.signal.aborted) throw new Error("Reply stopped");
+          if (!guide.check) emit({ delta });
+        }
+        if (!answer.trim() || response.destroyed || cancel.signal.aborted) throw new Error("No complete answer");
+        if (guide.check && !refused) answer = checkedAnswer(guide.check, answer);
       }
-      if (!answer.trim() || response.destroyed || cancel.signal.aborted) throw new Error("No complete answer");
-      if (guide.check) {
-        if (!refused) answer = checkedAnswer(guide.check, answer);
-        emit({ delta: answer });
-      }
+      if (guide.navigation || guide.check) emit({ delta: answer });
       db.exec("BEGIN");
       try {
         db.prepare("INSERT INTO messages(account,project,question,answer) VALUES(?,?,?,?)").run(account,project,prompt,answer);
