@@ -15,6 +15,7 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 | --- | --- |
 | Log out of hosted Studio? | [Signing out of Studio](#signing-out-of-studio) |
 | Ask for guidance in hosted Studio? | [AI Assistance](#ai-assistance) |
+| Try an attack without importing artwork? | [Attack in Generic Grid](#attack-in-generic-grid) |
 | Write, revise and test a game rule? | [AI Creator](#ai-creator) |
 | Install, start or safely stop Studio? | [Root quick start](../README.md#prerequisites-and-setup) |
 | Set up the kit or restore Astraeum data? | [Kit setup and starter-data status](../README.md#prerequisites-and-setup) |
@@ -51,9 +52,16 @@ Click **Log out** beside **Go to Engine** in the top toolbar. Studio ends your s
 The signed-in web editor opens **AI Assistance** by default. Selecting or placing
 an object opens **Inspector**. Choose **AI Assistance** again to return to your
 conversation and draft. Opening either tab costs no prompts.
-Try “Why is my floor locked?” or “Can I export this level with heat?”
+Pick a suggested question to put it in the prompt box, then edit it or press
+**Send**. Try “How do I enable Attack?” or “How do I use AI Creator?”
 The assistant gives directions and suggests workarounds. It has no editing,
 code execution or publishing tools. Check advice against the controls in your game.
+
+For an attack, use **Player Settings** to choose the effect and damage.
+For a scoring rule, switch to [AI Creator](#ai-creator). In a single-section
+Generic Grid game, try “Give the attacker five points for each hit. Let me
+change the points in Inspector.” The local editor has manual AI Creator
+tools. Sign in to hosted Studio to chat, generate or revise with AI.
 
 - Type below the conversation. **Enter** sends, **Shift + Enter** adds a line.
   **Stop** cancels a reply. Switching tabs keeps your selection and draft.
@@ -61,12 +69,15 @@ code execution or publishing tools. Check advice against the controls in your ga
 - **Copy** and **Download TXT** under a reply include your prompt followed by
   that answer. **Thread TXT** downloads all saved exchanges in order.
   **Clear** removes it from the active Studio database for this account and game.
-- Sending shares your question and up to two recent exchanges with OpenAI.
+- Studio answers common control locations directly. Other questions go to
+  OpenAI with up to two recent exchanges. Both count toward Daily Usage.
   **Include editor context** starts off. Turn it on to share a summary when
   you send, including the editor, tool, selection type, layer locks, number
   of colliders, heat mode and damage, movement, level, section or player
-  counts and warning flags for Play, Save, capacity and export. Studio omits
-  names, files, coordinates and raw error messages from that summary.
+  counts and warning flags for Play, Save, capacity and export. In Generic
+  Grid the summary also includes each player's Attack mode, whether Player 2
+  inherits it and the number of applied adjunct files. Studio omits names,
+  source code, drafts, files, coordinates and raw error messages from that summary.
   Replies may mention shared settings in your history. Avoid private data
   and secrets. Studio saves up to 20 completed
   exchanges per account and game separately from level saves and game ZIPs.
@@ -78,8 +89,8 @@ code execution or publishing tools. Check advice against the controls in your ga
   Both limits reset at midnight UTC. Clearing a chat leaves usage unchanged.
   One question per account can run at a time. Stopped or failed attempts may count.
 
-For selected questions about heat, locked terrain, flying game export and
-long platforms, Studio checks the completed answer before displaying it.
+For selected questions about heat, locked terrain, flying game export,
+long platforms, Attack and AI Creator, Studio checks the answer before displaying it.
 If the answer misses a key step or conflicts with a known rule, **Studio guide**
 labels the replacement instructions. The question still counts once.
 Other answers stream as they arrive. Always test the result in Play.
@@ -660,7 +671,8 @@ defaults. Your choice of artwork, damage and cooldown stays in place.
 | Expanding | Grows from 20 to 70 px over 400 ms in a 120° arc |
 | Traveling | Moves at 400 px/s for up to 800 px or 2 seconds, with a 16 px radius and full circle |
 
-Choose a PNG or character GIF for the player pose and a separate PNG or GIF for
+Try **Use current pose** and **Built-in effect** first. For custom art, choose
+a PNG or character GIF for the player pose and a separate PNG or GIF for
 the effect. Both are optional. Player poses face left and can mirror to the
 right. Effect images face right. Press **Preview** or scrub through the timing.
 Drag the colored handles or enter exact values. **Save Level** keeps your changes.
@@ -905,8 +917,12 @@ If a test fails, **Use error in request** prepares an editable follow-up in
 hosted Studio. For a reported API gap, **Download API request TXT** saves the
 request, suggested gap and available events and commands for human review.
 The current commands award points and complete a match. They can respond to
-ticks, zone entry and Attack events. A generated request never installs a new
-Engine capability.
+ticks, zone entry and Attack events. Use **attack.hit** for points on each
+hit or **player.defeated** for points on a defeat. Both identify the attacker
+as **playerId** and the other player as **targetId**. **Test draft** supplies
+sample events even with Attack off. For real hits, enable Attack and **Hit
+players** in Player Settings and play with two players in Engine.
+A generated request never installs a new Engine capability.
 
 ### What gets shared
 

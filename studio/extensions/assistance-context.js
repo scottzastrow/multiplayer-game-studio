@@ -2,6 +2,7 @@
 // strings (names, filenames, asset IDs, messages or document content) as context.
 import { placementColliders, isEditablePng } from "../imported-collision.js";
 
+const attacks = ["off", "stationary", "expanding", "traveling"];
 const enums = {
   editor: ["generic-grid-v1", "astraeum-floor-v2", "skyriders"],
   tool: ["paint", "tile-paint", "select", "fill", "boundary"],
@@ -9,6 +10,8 @@ const enums = {
   layer: ["terrain", "walls", "props", "items", "spawns", "collision", "ledges", "players"],
   artwork: ["png", "gif", "tiled", "built-in", "heat-field"],
   movement: ["top-down", "side-view"],
+  player1Attack: attacks,
+  player2Attack: ["inherit", ...attacks],
   heatMode: ["uniform", "color"],
   capacity: ["near", "over"]
 };
@@ -18,7 +21,7 @@ const flags = [
   "saveFailed", "playFailed", "unsaved", "savedCopy", "hasHeatOrHealth", "hasScrolling",
   "hasPlacedGif", "hasPlayerArt", "hasCustomLives", "hasMovementTuning", "offGridCollider"
 ];
-const ranges = { colliderCount: 17, peakDps: 100000, activeSections: 16, activeLevels: 10000, localPlayers: 2 };
+const ranges = { colliderCount: 17, peakDps: 100000, activeSections: 16, activeLevels: 10000, localPlayers: 2, adjunctCount: 8 };
 
 export function safeContext(input) {
   const result = {};
@@ -66,8 +69,12 @@ export function editorContext(state, root, catalog, unresolved) {
   }
   if (state.model === "generic-grid-v1" && root) {
     const any = test => state.sections.some(section => section.document.objects.some(test));
+    const attackMode = attack => attack?.enabled ? attack.behavior : "off";
     Object.assign(result, {
       movement: root.movementMode ?? "top-down",
+      player1Attack: attackMode(root.playerAttack),
+      player2Attack: root.player2Attack ? attackMode(root.player2Attack) : "inherit",
+      adjunctCount: root.adjuncts?.length ?? 0,
       hasHeatOrHealth: any(o => o.heatField || o.heatReceiver || o.heatBackground || o.health),
       missingHeatSource: any(o => o.heatField && o.heatField.mode !== "uniform" && !o.heatField.sourceAssetId),
       hasScrolling: any(o => o.scrollingBackground),

@@ -29,3 +29,17 @@ Inspector, save, reopen, play and inspect the downloaded game ZIP for one
 script with the correct settings. Check a wrong ID, a missing capability,
 Stop and conflicting Inspector edits. Simulated replies do not establish
 provider quality or multiplayer acceptance.
+
+## AI Assistance coverage
+
+The follow-up to Studio f33a3b5 uses the same kit and companion API.
+Assistance explains Attack and AI Creator without access to Creator files.
+The optional context carries only the two Attack modes and applied file count
+for these features. Creator generation has a separate request path.
+
+Run the assistance tests for both editor controls and synthetic provider
+mistakes about artwork, scoring and revisions. In an isolated hosted browser,
+send each suggested question, enable Traveling in Player Settings, apply a
+sample rule, and ask about the current settings with context off and on.
+Check that only the second request includes the new fields. Verify that
+switching tabs preserves the thread and that the suggestions fit a narrow panel.

@@ -61,7 +61,9 @@
   <div id="ai-log" tabindex="0" aria-label="Conversation">
     <div id="ai-welcome">
       <strong>What are you building?</strong>
-      <p>Ask how a tool works, what you can export, or how to work around a limitation. I can guide you through Studio. You make the edits.</p>
+      <p>Ask how to use Studio. For help writing a game rule, open AI Creator in a single-section Generic Grid game.</p>
+      <button type="button">How do I enable Attack?</button>
+      <button type="button">How do I use AI Creator?</button>
       <button type="button">Why is the floor locked?</button>
       <button type="button">How do I use Tile Paint?</button>
       <button type="button">What can I publish to Engine?</button>
@@ -70,7 +72,7 @@
   </div>
   <div class="ai-composer">
     <div id="ai-status" role="status"></div>
-    <label title="Share selection type, layer locks, collider and heat settings, movement, counts and warning flags. No files or names.">
+    <label title="Share selection type, layer locks, collider and heat settings, movement, Attack modes, counts and warning flags. No files or names.">
       <input type="checkbox" id="ai-context"> Include editor context
     </label>
     <textarea id="ai-question" aria-label="Ask about Studio" rows="2" maxlength="2000" placeholder="Ask about Studio…" disabled></textarea>
@@ -80,7 +82,7 @@
     </div>
     <details>
       <summary>Sent to OpenAI · Saved for this game</summary>
-      Your question and up to two recent exchanges go to OpenAI. Optional context adds editor and tool, selection type, layer locks, collider count, heat mode and damage, movement, level, section and player counts, save status and export warnings. No artwork, project names or raw errors are attached. Studio keeps your last 20 exchanges for this game until cleared. Avoid secrets. Check AI advice before acting.
+      Your question and up to two recent exchanges may go to OpenAI. Optional context adds editor and tool, selection type, layer locks, collider count, heat mode and damage, movement, player Attack modes, level, section, player and applied adjunct counts, save status and export warnings. No code, artwork, project names or raw errors are attached. Studio keeps your last 20 exchanges for this game until cleared. Avoid secrets. Check AI advice before acting.
     </details>
   </div>
 </section>

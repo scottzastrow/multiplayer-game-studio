@@ -135,10 +135,94 @@ for (const q of ["How do I log out of Studio?", "where is the logout button?", "
   assert.equal(prepareGuide(q, grid).navigation, "Click Log out in Studio’s top toolbar, beside Go to Engine.");
 }
 console.log("Navigation passed for both directions, follow-ups, ambiguous buttons and genuine export questions.");
+
+const beforeFeatureHelp = calls;
+const tower = { editor:"astraeum-floor-v2" };
+const setup = await run("How do I enable Attack?", badNavigation, grid, "setup");
+assert.match(setup,/Player Settings.*Attack.*Enable Attack.*Use current pose.*Built-in effect.*Preview/);
+assert.doesNotMatch(setup,/Export|ZIP/);
+assert.equal(await run("what button where is it", badNavigation, grid, "setup"),setup);
+const controls = await run("What key do I press to attack?", badNavigation, grid, "setup");
+assert.match(controls,/press F.*left click.*RT/);
+assert.doesNotMatch(controls,/Space|Export/);
+assert.match(prepareGuide("How do I attack in Astraeum Tower?",grid).navigation,/Space.*left click.*RT/);
+assert.match(prepareGuide("Where is it?",grid,["How do I attack in Astraeum Tower?"]).navigation,/Space/);
+assert.match(prepareGuide("How do I attack in Joust?",tower).navigation,/press F/);
+assert.match(prepareGuide("What are the three Attack modes?",grid).navigation,/Stationary.*Expanding.*Traveling/);
+assert.match(prepareGuide("How do I attack?",{...grid,player1Attack:"off",player2Attack:"inherit"}).navigation,/Enable Attack/);
+assert.doesNotMatch(prepareGuide("Where is Attack?",sky.context).navigation,/Enable Attack/);
+const start = await run("How do I use AI Creator?", badNavigation, grid, "new-rule");
+assert.match(start,/New.*Feature request.*Generate draft.*Test draft.*Apply to game.*Save Level/);
+assert.match(prepareGuide("Where is the AI Creator tab?").navigation,/right sidebar.*AI Assistance/);
+assert.match(prepareGuide("AI Assistance vs AI Creator?").navigation,/explains.*drafts/);
+assert.match(prepareGuide("What can AI Creator do?",grid).navigation,/award points or end a match/);
+assert.match(prepareGuide("How am I seeing AI Creator on the local copy?").navigation,/manual|importing/);
+assert.match(prepareGuide("Where is AI Assistance locally?").navigation,/Local Studio.*hosted Studio/);
+for (const other of [tower,sky.context,exportFlags]) {
+  const unavailable = prepareGuide("How do I use AI Creator?",other).navigation;
+  assert.match(unavailable,/single-section Generic Grid/);
+  assert.doesNotMatch(unavailable,/Generate draft|remove|delete/i);
+  assert.equal(prepareGuide("How do I revise an AI Creator adjunct?",other).check,undefined);
+}
+assert.equal(calls,beforeFeatureHelp);
+for (const [q, bad, expected] of [
+  ["Can I try an attack without any artwork?", "Import a GIF first.", /Use current pose.*Built-in effect.*Preview/],
+  ["How do I revise an AI Creator adjunct?", "Generate a new file.", /Game adjunct.*Revise draft.*Test draft.*Restore draft.*Apply to game.*Save Level/],
+  ["How do I give points on each attack hit?", "Attach a Heat Field.", /Hit players.*attack\.hit.*Test draft.*Inspector.*two players/]
+]) {
+  const reply = await run(q,bad,grid,"guide-replacement");
+  assert.match(reply,/^Studio guide/);
+  assert.match(reply,expected);
+  assert.doesNotMatch(reply,/Heat Field|Export Game/);
+}
+const goodRevision = "Review Revise draft, run Test draft, click Apply to game and Save Level.";
+assert.equal(await run("How do I revise an AI Creator adjunct?",goodRevision,grid,"guide-replacement"),goodRevision);
+const both = prepareGuide("How can AI Creator change a score when I hit someone with a traveling attack?",{
+  ...grid,heatAttached:true,tool:"tile-paint",movement:"side-view",capacity:"near",layerLocked:true,hasPlacedGif:true
+});
+assert.deepEqual(both.topics.slice(0,2),["attack","creator"]);
+for (const term of ["Stationary", "Expanding", "Traveling", "attack.hit", "player.defeated", "score.add", "match.complete", "Download API request TXT"])
+  assert.ok(both.instructions.includes(term),term);
+assert.ok(prepareGuide("What about Player 2?",grid,["Can I change attack damage?"]).topics.includes("attack"));
+const hit = prepareGuide("Can my attack damage players and pass through a solid collider?",grid);
+assert.equal(hit.check,undefined);
+assert.ok(!hit.topics.includes("heat"));
+assert.match(hit.instructions,/Damage per hit/);
+const transfer = prepareGuide("Can I export my attack GIF and AI Creator file in a side-view game?",grid);
+assert.equal(transfer.navigation,undefined);
+assert.equal(transfer.check,undefined);
+assert.deepEqual(transfer.topics.slice(0,3),["attack","creator","export"]);
+assert.match(transfer.instructions,/Download draft ZIP is a handoff/);
+assert.doesNotMatch(prepareGuide("Can I change attack damage in Astraeum Tower?",grid).instructions,/Use Player 1 attack/);
+assert.deepEqual(safeContext({player1Attack:"secret",player2Attack:"private",adjunctCount:9,adjuncts:[{source:"code"}]}),{});
+const root = {
+  objects:[], playerAttack:{enabled:true,behavior:"traveling",effect:{assetId:"secret"}},
+  adjuncts:[{source:"secret",declaration:{id:"secret"}}]
+};
+const state = {model:grid.editor, document:root, selectedIds:new Set(), layers:{}, sections:[{document:root}],levels:[]};
+const shared = editorContext(state,root,{},()=>false);
+assert.equal(shared.player1Attack,"traveling");
+assert.equal(shared.player2Attack,"inherit");
+assert.equal(shared.adjunctCount,1);
+root.player2Attack = {enabled:false,behavior:"stationary"};
+assert.equal(editorContext(state,root,{},()=>false).player2Attack,"off");
+await run("Which attack mode is set?", "Traveling.",shared,"privacy");
+assert.match(last.input.at(-1).content,/"player1Attack":"traveling".*"adjunctCount":1/);
+assert.doesNotMatch(JSON.stringify(last.input),/secret|source|declaration/);
+await run("Check again","Share context if you want me to check.",undefined,"privacy");
+assert.doesNotMatch(JSON.stringify(last.input),/player1Attack|adjunctCount|Optional editor context/);
+console.log("Attack and Creator help passed for control locations, combined rules, revisions, editor scope and opt-in context.");
 service.close();
 
 // Check the advice against the same editor labels and local physics used in Play.
 const ui = readFileSync(new URL("../index.html",import.meta.url),"utf8");
+const attackUI = readFileSync(new URL("../src/attack-editor.js",import.meta.url),"utf8");
+const creatorUI = readFileSync(new URL("../src/creator.js",import.meta.url),"utf8");
+for (const label of ["Enable Attack","Use Player 1 attack","Use current pose","Built-in effect","Effect behavior","Hit players","Preview"])
+  assert.ok(attackUI.includes(label),label);
+for (const label of ["Feature request","Game adjunct","Generate draft","Revise draft","Restore draft","Test draft","Apply to game","Download API request TXT"])
+  assert.ok(tabs.includes(label) || creatorUI.includes(label),label);
+assert.ok(tabs.includes("How do I enable Attack?") && tabs.includes("How do I use AI Creator?"));
 assert.match(ui, /id="project-name"[^<]*>[^<]*<\/span><\/div>\s*<a id="game-engine-link"[^>]*href="\/"[^>]*>Go to Engine<\/a>/);
 for (const label of ["Attach Heat Field","Heat mode","Uniform","Color Based","Edit Heat Area","Peak damage per second","Tile Paint","Side-view Jump / Flap"]) {
   assert.ok(ui.includes(label),label);
