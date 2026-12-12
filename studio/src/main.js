@@ -6070,6 +6070,9 @@ openStudio().catch(error => {
       key:JSON.stringify([state.identity.projectId,state.identity.mapId,state.activeSectionId]),
       project:state.identity.projectId, level:state.identity.mapId,
       items:state.document.adjuncts ?? emptyAdjuncts,
+      selectedZone:state.selectedIds.size === 1 ? state.selectedId : null,
+      movement:state.document.movementMode ?? "top-down",
+      attackEnabled:Boolean(state.document.playerAttack?.enabled || state.document.player2Attack?.enabled),
       resources:()=>generic.adjunctResources(state.document,ASSET_CATALOG),
       document:()=>structuredClone(state.document),
       apply(items) {

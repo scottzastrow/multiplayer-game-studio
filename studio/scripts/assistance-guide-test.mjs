@@ -82,6 +82,11 @@ assert.match(prepareGuide("Where are the settings when I drop a Heat Field?",gri
   /open Inspector at the heat settings/);
 assert.ok(!prepareGuide("Why did Inspector open?",grid).topics.includes("heat"));
 console.log("Automatic Inspector guidance passed.");
+const creatorHelp = prepareGuide("How do I revise an AI Creator adjunct?", grid);
+assert.ok(creatorHelp.topics.includes("creator"));
+assert.match(creatorHelp.instructions, /Revise draft/);
+assert.match(creatorHelp.instructions, /Test draft/);
+assert.ok(!prepareGuide("Revise my AI Creator adjunct", {editor:"skyriders"}).topics.includes("creator"));
 const sharing = prepareGuide("How can I copy my prompt with the answer?",grid);
 assert.ok(sharing.topics.includes("support"));
 assert.match(sharing.instructions,/Copy and Download TXT under a reply include your prompt and that answer/);

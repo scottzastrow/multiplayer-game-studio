@@ -859,3 +859,17 @@ attack presets. Assigned animations export as bounded PNG sheets. Optional attac
 events extend the existing adjunct dispatcher without adding commands. The editor
 does not create NPCs, destructible targets or team rules. Preview remains single
 player. Other game adapters retain their own controls.
+
+### Follow-up requests and draft tests in AI Creator
+
+**Engine candidate** for review on Studio `feat/ai-creator-adjuncts` over
+`c6f0da7`, with Engine `9d272ce`, kit 0.6.0 and companion adjunct API 1.
+The Studio editor revises one selected file and can exercise it against
+synthetic frames through the existing public interpreter. The API request
+TXT records a reported gap for human evaluation. This leaves the command
+registry, installed kit and export schema unchanged. The relevant paths are
+`src/creator.js`, `extensions/creator-draft.js` and
+`extensions/creator-generation.mjs`. Run `npm run studio:creator:test` for
+revision identity, quota, context filtering, settings, scoring, completion,
+Attack events and invalid output. Review any proposed API expansion against
+both preview and authoritative multiplayer requirements separately.

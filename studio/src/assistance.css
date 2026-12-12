@@ -58,9 +58,33 @@
   #ai-grip { display: none; }
 }
 
-#creator-panel, #adjunct-settings { padding: 10px 12px; }
-#creator-panel label, #adjunct-settings label { display:grid; gap:4px; margin:8px 0; }
-#creator-panel textarea, #creator-panel select { width:100%; box-sizing:border-box; }
-.creator-source, .creator-declaration { font:12px/1.45 monospace; }
-.creator-status { overflow-wrap:anywhere; }
+#creator-panel, #adjunct-settings { padding: 10px 12px; overflow-wrap: anywhere; }
+#creator-panel { overflow-y: auto; min-height: 0; scrollbar-gutter: stable; }
+#creator-panel label, #adjunct-settings label { display: grid; gap: 4px; margin: 8px 0; min-width: 0; }
+#creator-panel textarea, #creator-panel select, #adjunct-settings :is(select,input[type=number]) {
+  min-width: 0; width: 100%; font: inherit; color: inherit; resize: vertical;
+  border: 1px solid #56606e; border-radius: 5px; padding: 7px; background: #1c2026;
+}
+#creator-panel textarea:is(.creator-source,.creator-declaration) { font: 12px/1.45 Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace; tab-size: 2; }
+#creator-panel textarea:focus { outline: 2px solid #75bcf7; outline-offset: 1px; }
+.creator-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: end; }
+.creator-row label { flex: 1 1 105px; }
+.creator-row > .button { font-size: 12px; padding: 7px 9px; }
+.creator-new { margin-bottom: 8px; }
+.creator-provider { margin-bottom: 10px; }
+.creator-privacy { color: #bac5d2; font-size: 11px; margin: 6px 0; }
+.creator-history, .creator-code { border-top: 1px solid var(--line); margin: 10px 0; }
+#creator-panel summary { color: #acd6fc; cursor: pointer; padding: 9px 0 3px; font-weight: 600; }
+.creator-history > div { max-height: 155px; overflow: auto; white-space: pre-wrap; }
+.creator-history p { padding: 7px 9px; border-radius: 6px; background: #33475c; margin: 5px 0; }
+.creator-status, .creator-result, .creator-review { display: block; margin: 9px 0; white-space: pre-wrap; }
+.creator-status:empty { display: none; }
+.creator-status { color: #acd6fc; }
+.creator-status[data-warn=true] { color: #ffcb89; }
+.creator-result, .creator-review {
+  padding: 9px 11px; font-size: 12px; background: #20252c; border-radius: 4px; border-left: 3px solid var(--accent);
+}
+.creator-result { border-color: #53d597; }
+.creator-file { max-width: 100%; }
+.creator-fix, .creator-brief, .creator-reload { margin-bottom: 9px; }
 .creator-score { position:absolute; top:8px; right:8px; background:#18212e; color:white; padding:4px 8px; pointer-events:none; }

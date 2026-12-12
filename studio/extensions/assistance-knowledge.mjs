@@ -62,6 +62,14 @@ export const features = {
     limit: "Hidden and locked layers block placement. Use Select for individual edits.",
     engine: "Placed objects count toward capacity. Export depends on their types."
   },
+  creator: {
+    editors: grid, match: /\b(?:ai creator|adjuncts?|revise draft|test draft|custom (?:code|rule)|javascript)\b/i,
+    where: "Single-section Generic Grid > AI Creator beside AI Assistance and Inspector",
+    steps: "Choose New for a feature or select an existing Game adjunct. Hosted Studio offers Generate draft or Revise draft. Review the changes, Test draft, then Apply to game and Save Level. Restore draft goes back one AI revision.",
+    combines: "Test draft uses simulated events without spending a prompt. Use error in request prepares a repair prompt. Inspector edits applied settings. Download API request TXT records a reported gap.",
+    limit: "Up to eight adjuncts. Score additions and match completion are supported. AI Assistance gives guidance. Hosted AI Creator generates restricted JS and uses the same daily allowance.",
+    engine: "Export Game includes applied and saved adjuncts. Download draft ZIP is for handoff only."
+  },
   attack: {
     editors: grid, match: /\b(?:attack\w*|combat|projectiles?|hitboxes?|fireballs?)\b/i,
     where: "Generic Grid > Player Settings > Attack > Enable Attack",
@@ -123,7 +131,7 @@ export const features = {
     where: "Save Level, Play and AI Assistance. Hosted Studio opens AI Assistance by default. Selecting or placing an object opens Inspector. Select Inspector beside it for manual access. Return to AI Assistance to resume your draft. Opening a tab uses no prompts.",
     steps: "Preserve unsaved edits on an error. Ask for the specific warning without secrets. Check missing or blocked starts and collision boxes when Play fails. Never recommend reloading an unsaved draft.",
     combines: "Copy and Download TXT under a reply include your prompt and that answer. Thread TXT downloads all saved exchanges in order. Include editor context is optional.",
-    limit: "AI provides guidance only. One active request per account, 100 prompts per account and 1,000 shared per day. Daily Usage shows personal usage. Green through 90%, yellow above 90%, red at full. Limits reset at midnight UTC. Failed or stopped attempts can count.",
+    limit: "AI Assistance provides guidance only. AI Creator can draft game rules in supported Generic Grid games. One active request per account, 100 prompts per account and 1,000 shared per day. Daily Usage shows personal usage. Green through 90%, yellow above 90%, red at full. Limits reset at midnight UTC. Failed or stopped attempts can count.",
     engine: "Saving a draft is separate from exporting or publishing."
   }
 };

@@ -15,6 +15,7 @@ records the earlier shared 0.4.0 baseline, not acceptance of this branch.
 | --- | --- |
 | Log out of hosted Studio? | [Signing out of Studio](#signing-out-of-studio) |
 | Ask for guidance in hosted Studio? | [AI Assistance](#ai-assistance) |
+| Write, revise and test a game rule? | [AI Creator](#ai-creator) |
 | Install, start or safely stop Studio? | [Root quick start](../README.md#prerequisites-and-setup) |
 | Set up the kit or restore Astraeum data? | [Kit setup and starter-data status](../README.md#prerequisites-and-setup) |
 | Edit Anh’s Skyriders sample? | [Astraeum Skyriders](#astraeum-skyriders) |
@@ -869,10 +870,57 @@ back whenever you choose.
 Use Studio **Play** for the preview. The existing Generic Grid export limits
 still apply to side-view games. The sample does not create an Engine lobby.
 
-### AI Creator on the adjuncts feature branch
+## AI Creator
 
-Open a single-section Generic Grid game and choose **AI Creator** next to Inspector. In hosted Studio, describe a feature and choose **Generate draft**. You can also type JavaScript or import a .js file. Review the source, events, capabilities and settings, then choose **Apply to game**. Inspector shows the controls declared by the adjunct. Use **Save Level** to keep your edits.
+Open a **single-section Generic Grid** game and choose **AI Creator** in the
+right sidebar. Each feature has its own small JavaScript file (an adjunct),
+events, allowed commands and Inspector settings. A game can use up to eight.
 
-**Play** previews the behavior. **Export Game** includes each applied .js file and its settings in the playable game ZIP. Use the matching adjunct-enabled Engine branch for hosting. **Download draft ZIP** includes saved active levels, their sections, project artwork and credits, the active document, and the source currently in the editor for handoff. The draft uses a separate format.
+### Make and revise a rule
 
-The first adapter offers per-tick scoring and match completion on entry into a referenced artwork rectangle. AI Creator identifies requests for missing capabilities. Hosted generation uses the account's existing daily AI allowance. Source import, editing and local Play work in the local Studio checkout.
+1. In hosted Studio, choose **New**, type “Give each player one point every
+   second. Make the point value editable.” and choose **Generate draft**.
+2. Review the code and settings. Try **Test draft**. In this example, a
+   ten-second simulation should give each sample player ten points.
+3. Type “Make it five points instead” and choose **Revise draft**. Check the
+   changes and test again. The expected total is now 50 each. Use **Restore
+   draft** to step back through revisions while this feature stays open.
+4. Choose **Apply to game**, check the new controls in **Inspector**, then
+   choose **Save Level**. Use **Play** to check real behavior. To edit it later,
+   select that file in **Game adjunct**. Applying a revision updates the same
+   file. Studio Undo covers applied changes.
+5. **Export Game** packages saved files and settings for an adjunct-enabled
+   Engine. **Download draft ZIP** is a separate handoff with the current
+   draft, active design, saved levels, artwork and credits.
+
+Local Studio lets you import a .js file, edit, test, apply and play without a
+provider. The initial time bonus is an example. Adjust the declaration when
+importing your own code. **Test draft** checks the proposed set of files and
+simulates just the edited file at 30 ticks per second for up to ten seconds.
+It uses two sample players, sample attack events and entries into referenced
+zones. No saved scores or levels change. Live multiplayer, physics, and
+interactions among files still need gameplay testing.
+
+If a test fails, **Use error in request** prepares an editable follow-up in
+hosted Studio. For a reported API gap, **Download API request TXT** saves the
+request, suggested gap and available events and commands for human review.
+The current commands award points and complete a match. They can respond to
+ticks, zone entry and Attack events. A generated request never installs a new
+Engine capability.
+
+### What gets shared
+
+Hosted generation shares AI Assistance's Daily Usage allowance. **Stop** can
+still count. Import, testing, restoring and downloading use no prompts.
+Generation sends the request, movement mode, Attack status and a limited
+list of file and resource IDs to OpenAI. Select a placed object before asking
+about “this object” to prioritize its zone. **Revise draft** also sends the
+current JavaScript, its declaration and up to two recent requests for this
+draft. Other source files, artwork bytes, chat history and full maps stay out
+of the request. Remove private data from your prompt, settings and code first.
+
+Recent requests and up to five draft versions stay in this editor session
+for the current feature. Save applied changes or download a draft before
+switching games, levels or files, or reloading. If Inspector or Undo changes
+the same file while you edit, download your draft before choosing **Reload
+applied version**.
