@@ -1,3 +1,4 @@
+import { adjunctPath, campaignResources, prepareAdjuncts } from "../../engine/artifacts/adjunct-sdk-v1/index.mjs";
 import { extname } from "node:path";
 import { zipSync } from "fflate";
 import { MAX_GAME_CAMPAIGN_BYTES, validateGameCampaign } from "@multiplayer-game/theme-sdk";
@@ -69,7 +70,7 @@ function validateMediaPath(path) {
 
 // Expects a registered model's already-adapted campaign and exact saved media bytes,
 // not editor documents, a directory, or caller-supplied executable code.
-export function buildGamePackage({ model, theme, campaign: input, media }) {
+export function buildGamePackage({ model, theme, campaign: input, media, adjuncts = [] }) {
   const registration = registrations[model];
   if (!registration) {
     throw new TypeError(`No Engine campaign adapter registered for Studio model "${model}".`);
@@ -109,7 +110,11 @@ export function buildGamePackage({ model, theme, campaign: input, media }) {
     if (paths.has(path.toLowerCase())) throw new TypeError(`Duplicate game package media path: ${path}.`);
     paths.add(path.toLowerCase());
   }
-  if (media.size + 2 > MAX_THEME_ARCHIVE_ENTRIES) throw new RangeError("Game package exceeds the ZIP entry limit.");
+  const resources = campaignResources(campaign,manifest.assets);
+  const artwork = {...manifest.assets.required,...manifest.assets.optional};
+  resources.images = resources.images.filter(id => media.has(artwork[id].path));
+  prepareAdjuncts(adjuncts,registration.adapterId,resources);
+  if (media.size + adjuncts.length + 2 > MAX_THEME_ARCHIVE_ENTRIES) throw new RangeError("Game package exceeds the ZIP entry limit.");
   const hashes = new Map([[declaration.path, declaration]]);
   const entries = Object.create(null);
   entries[declaration.path] = campaignBytes;
@@ -124,10 +129,24 @@ export function buildGamePackage({ model, theme, campaign: input, media }) {
     hashes.set(path, { sha256: calculateThemeAssetHash(bytes) });
     entries[path] = bytes;
   }
-  validateThemePackageAssets(manifest, hashes, [declaration]);
+  const payloads = [declaration];
+  const items = adjuncts.map(({declaration:item,source}) => {
+    const path = adjunctPath(item.id), bytes = Buffer.from(source,"utf8");
+    if (bytes.toString("utf8") !== source) throw new TypeError(`${item.id}: invalid UTF-8 source.`);
+    const sha256 = calculateThemeAssetHash(bytes);
+    entries[path] = bytes;
+    hashes.set(path,{sha256});
+    payloads.push({path,sha256});
+    extractedBytes += bytes.length;
+    return {...item,sha256};
+  });
+  validateThemePackageAssets(manifest, hashes, payloads);
+  if (items.length) Object.assign(manifest.gamePackage, {
+    schemaVersion:2,sdkVersion:"0.5.0",adjuncts:{apiVersion:1,items}
+  });
   const { assetsDigest: _, ...unsigned } = manifest;
   manifest.assetsDigest = calculateThemePackageDigest(unsigned);
-  const manifestBytes = encode(GamePackageManifestSchema.parse(manifest));
+  const manifestBytes = encode(manifest);
   if (manifestBytes.length > MAX_THEME_MANIFEST_BYTES || extractedBytes + manifestBytes.length > MAX_THEME_EXTRACTED_BYTES) {
     throw new RangeError("Game package manifest exceeds the available byte budget.");
   }

@@ -643,8 +643,42 @@ restores Idle when stopped, keeping it mirrored after moving right and
 unmirrored after moving left. Both use the last nonzero horizontal direction;
 vertical movement does not change it, including in connected sections. These controls are
 hidden in Astraeum; ambient brightness remains Astraeum-only.
-This is local Studio playback, not verified server multiplayer. Engine game
-ZIP export rejects these assignments, side-view movement and placed GIFs until supported there.
+The matching Engine feature branch supports both movement modes and assigned
+player animations. GIFs placed directly as map objects still block export.
+
+### Attack in Generic Grid
+
+Open **Player Settings**, pick Player 1 or Player 2, expand **Attack** and check
+**Enable Attack**. Player 2 uses Player 1's attack until you clear **Use Player 1
+attack**. Old levels open with Attack off. Changing behavior loads its effect
+defaults. Your choice of artwork, damage and cooldown stays in place.
+
+| Effect | Default reach and timing |
+| --- | --- |
+| Stationary | Follows the player for 200 ms, 24 px ahead with a 20 px radius and 90° arc |
+| Expanding | Grows from 20 to 70 px over 400 ms in a 120° arc |
+| Traveling | Moves at 400 px/s for up to 800 px or 2 seconds, with a 16 px radius and full circle |
+
+Choose a PNG or character GIF for the player pose and a separate PNG or GIF for
+the effect. Both are optional. Player poses face left and can mirror to the
+right. Effect images face right. Press **Preview** or scrub through the timing.
+Drag the colored handles or enter exact values. **Save Level** keeps your changes.
+
+In **Play**, use **F**, **left click** to aim and attack, or **RT** on a standard
+controller with the canvas focused. Side-view jumps remain separate. The
+default pose lasts 300 ms, releases after 100 ms and allows movement. Each
+attack deals 20 damage once per target and has a 500 ms cooldown. Holding the
+button repeats only when enabled.
+
+Studio previews one player. Test damage with two people on the matching Engine
+branch. Generic Grid currently supplies player targets. For **Export Game** use
+one level and one section with two open starts. GIFs assigned to player slots or
+effects become credited PNG animation sheets with timing data. Each clip must
+fit 256 frames and a 2048 × 2048 sheet. Heat, custom lives, scrolling backgrounds
+and placed GIF objects still block export. Existing collider restrictions apply.
+Older Engine builds lack these settings.
+
+### Astraeum controls
 
 | Astraeum mode | Controls |
 | --- | --- |
@@ -834,3 +868,11 @@ back whenever you choose.
 
 Use Studio **Play** for the preview. The existing Generic Grid export limits
 still apply to side-view games. The sample does not create an Engine lobby.
+
+### AI Creator on the adjuncts feature branch
+
+Open a single-section Generic Grid game and choose **AI Creator** next to Inspector. In hosted Studio, describe a feature and choose **Generate draft**. You can also type JavaScript or import a .js file. Review the source, events, capabilities and settings, then choose **Apply to game**. Inspector shows the controls declared by the adjunct. Use **Save Level** to keep your edits.
+
+**Play** previews the behavior. **Export Game** includes each applied .js file and its settings in the playable game ZIP. Use the matching adjunct-enabled Engine branch for hosting. **Download draft ZIP** includes saved active levels, their sections, project artwork and credits, the active document, and the source currently in the editor for handoff. The draft uses a separate format.
+
+The first adapter offers per-tick scoring and match completion on entry into a referenced artwork rectangle. AI Creator identifies requests for missing capabilities. Hosted generation uses the account's existing daily AI allowance. Source import, editing and local Play work in the local Studio checkout.

@@ -290,8 +290,9 @@ try {
   topGame.sendInput("player", { type: "move", x: 0, y: -1 }); topGame.step();
   assert.equal(topGame.snapshot.players[0].position.y, start.y - 4, "top-down vertical movement is unchanged");
 } finally { topGame.dispose(); }
-assert.throws(() => createGenericCampaign({ model: generic.MODEL, startingMapId: document.id,
+const sideExport = createGenericCampaign({ model: generic.MODEL, startingMapId: document.id,
   levels: [{ mapId: document.id, model: generic.MODEL,
     sections: [{ mapId: document.id, gridX: 0, gridY: 0, document }] }]
-}, generic.ASSET_CATALOG), /local Studio-only/);
+}, generic.ASSET_CATALOG);
+assert.equal(sideExport.campaign.settings.gameplay.movementMode, "side-view");
 console.log(JSON.stringify({ result: "passed", results }, null, 2));

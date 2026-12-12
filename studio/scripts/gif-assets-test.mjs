@@ -449,7 +449,7 @@ try {
       `deletion blocked by Player ${player}'s Air Idle-only reference`);
     assert.throws(() => createGenericCampaign({ model: "generic-grid-v1", startingMapId: mapId,
       levels: [{ mapId, model: "generic-grid-v1", sections: [{ mapId, gridX: 0, gridY: 0, document: airDocument }] }]
-    }, catalog), /local Studio-only/, "export must not drop Air Idle-only artwork");
+    }, catalog), /missing imported artwork/, "export must not drop Air Idle-only artwork");
   }
   const secondGame = await createLocalGame(genericPreview(design, catalog, 1));
   assert.deepEqual(secondGame.snapshot.players[0].position, {
@@ -481,15 +481,16 @@ try {
   ]);
   assert.equal(new Set(exportedAttached.map(collision => collision.objectId)).size, 2,
     "public map validation's one-collider-per-object constraint is preserved");
-  assert.throws(() => createGenericCampaign(snapshot, catalog), /local Studio-only/);
-  assert.throws(() => createGenericCampaign({ ...snapshot, levels: [{
+  assert.throws(() => createGenericCampaign(snapshot, catalog), /missing imported artwork/);
+  const tuned = createGenericCampaign({ ...snapshot, levels: [{
     ...snapshot.levels[0], sections: [{ ...snapshot.levels[0].sections[0],
       document: { ...initialDocument, bumpOnJump: 20 } }]
-  }] }, catalog), /Bump on Jump.*local Studio-only/, "export must not silently drop nondefault movement tuning");
+  }] }, catalog);
+  assert.equal(tuned.campaign.settings.gameplay.bumpOnJump, 20);
   assert.throws(() => createGenericCampaign({ ...snapshot, levels: [{
     ...snapshot.levels[0], sections: [{ ...snapshot.levels[0].sections[0],
       document: { ...initialDocument, player2Sprites: design.playerSprites } }]
-  }] }, catalog), /local Studio-only/, "export must not drop Player 2-only artwork");
+  }] }, catalog), /missing imported artwork/, "export must not drop Player 2-only artwork");
   const gifDesign = validateFloorDocument({ ...initialDocument,
     objects: [...initialDocument.objects,
       createDesignObject("gif-placement", record.assetId, { x: 64, y: 64 }, 2, catalog)]

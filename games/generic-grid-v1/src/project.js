@@ -1,3 +1,4 @@
+import { validateAttack } from "../../../engine/artifacts/adjunct-sdk-v1/attack.mjs";
 import { drawTilePaint, validateTilePaint } from "../../../studio/extensions/tile-paint.js";
 import { isProjectMapId } from "../../../studio/project-identity.js";
 import { HEAT_SETTINGS, validateHeatSettings } from "./heat.js";
@@ -14,6 +15,8 @@ import {
   boundaryContainsCircle,
   validatePlayableBoundary
 } from "../../../studio/playable-boundaries.js";
+
+import { prepareAdjuncts } from "../../../engine/artifacts/adjunct-sdk-v1/index.mjs";
 
 export const MODEL = "generic-grid-v1";
 export const MAP_CELL_SIZE = 32;
@@ -130,14 +133,23 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
   }
   const keys = ["formatVersion", "id", "name", "cellSize", "bounds", "cameraZoom", "layers", "objects",
     "playableBoundary", "playerSprites", "player2Sprites", "movementMode", "jumpsPerAirtime", "bumpOnJump", "forwardSpeed",
-    "playerLives", "player2Lives"];
+    "playerLives", "player2Lives", "adjuncts", "playerAttack", "player2Attack"];
   const unknown = Object.keys(document).filter(key => !keys.includes(key));
   if (unknown.length || keys.some(key => !["cameraZoom", "playableBoundary", "playerSprites", "player2Sprites",
-    "movementMode", "jumpsPerAirtime", "bumpOnJump", "forwardSpeed", "playerLives", "player2Lives"].includes(key) && !Object.hasOwn(document, key))) {
+    "movementMode", "jumpsPerAirtime", "bumpOnJump", "forwardSpeed", "playerLives", "player2Lives", "adjuncts", "playerAttack", "player2Attack"].includes(key) && !Object.hasOwn(document, key))) {
     throw new TypeError("Generic document has missing or unknown fields.");
   }
+  if (document.adjuncts !== undefined) prepareAdjuncts(document.adjuncts,"generic-grid");
   for (const field of ["playerLives", "player2Lives"]) {
     if (document[field] !== undefined) validatePlayerLives(document[field]);
+  }
+  for (const field of ["playerAttack", "player2Attack"]) {
+    if (document[field] !== undefined) validateAttack(document[field], (id,role) => {
+      const asset = assetCatalog[id];
+      return asset?.imported && (asset.importedInfo.format === "gif"
+        ? role === "effect" || asset.importedInfo.category === "character"
+        : (asset.importedInfo.format ?? "png") === "png");
+    });
   }
   for (const field of ["playerSprites", "player2Sprites"]) {
     if (document[field] === undefined || (field === "player2Sprites" && document[field] === null)) continue;
@@ -246,6 +258,19 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
   }
   return { ...document, cameraZoom, ...(playableBoundary ? { playableBoundary } : {}) };
 }
+export function adjunctResources(design, catalog) {
+  const zones = [], images = new Set();
+  for (const o of design.objects) {
+    if (o.type === "spawn") continue;
+    const asset = catalog[o.assetId];
+    const rect = o.type === "collision" ? collisionRect(o) : objectBounds(o,catalog);
+    if (rect) zones.push({levelId:design.id,zoneId:o.id,...rect});
+    if (!o.tilePaint && !asset.imported) images.add(`generic-${o.assetId}`);
+    if (!o.tilePaint && asset.importedInfo?.sha256 && asset.importedInfo.format !== "gif") images.add(`imported-${asset.importedInfo.sha256.slice(0,24)}`);
+  }
+  return {zones,images:[...images]};
+}
+
 export const objectBounds = (object, assetCatalog = ASSET_CATALOG) => {
   const asset = assetCatalog[object.assetId];
   return importedBounds(object, asset);

@@ -1,3 +1,4 @@
+import { mountCreator } from "./creator.js";
 import { exchangeText } from "./assistance-text.js";
 import markup from "./assistance.html?raw";
 import "./assistance.css";
@@ -44,7 +45,7 @@ function resizeHandle(grip) {
   new ResizeObserver(() => resize(width)).observe(root);
 }
 
-export function mountAssistance(getContext) {
+export function mountAssistance(getContext, getGame = () => null, hosted = true) {
   const sidebar = document.querySelector(".inspector");
   const inspector = document.createElement("div");
   inspector.id = "inspector-panel";
@@ -60,7 +61,10 @@ export function mountAssistance(getContext) {
   const pane = $("ai-panel"), grip = $("ai-grip"), log = $("ai-log"), output = $("ai-messages");
   const question = $("ai-question"), submit = $("ai-send"), status = $("ai-status");
   const welcome = $("ai-welcome"), clear = $("ai-clear"), save = $("ai-download");
-  const tabs = [$("inspector-tab"), $("ai-tab")];
+  const creator = $("creator-panel");
+  const refreshCreator = mountCreator(creator,inspector,getGame,hosted);
+  const tabs = [$("inspector-tab"), $("ai-tab"), $("creator-tab")];
+  tabs[1].hidden=!hosted;
   let project, busy, loaded = false, messages = [], scroll = 0;
   const drafts = new Map();
   let blocked = false, resetTimer, usageVersion = 0;
@@ -72,15 +76,17 @@ export function mountAssistance(getContext) {
       tab.setAttribute("aria-selected", String(index === i));
       tab.tabIndex = index === i ? 0 : -1;
     });
-    inspector.hidden = index === 1;
-    pane.hidden = grip.hidden = !inspector.hidden;
-    sidebar.classList.toggle("ai-open", inspector.hidden);
+    inspector.hidden = index !== 0;
+    creator.hidden = index !== 2;
+    if (index===2) refreshCreator();
+    pane.hidden = grip.hidden = index !== 1;
+    sidebar.classList.toggle("ai-open", index === 1);
     sidebar.scrollTop = index ? 0 : scroll;
-    if (index && !loaded && !busy) request("load");
-    else if (index) refreshUsage();
+    if (index === 1 && !loaded && !busy) request("load");
+    else if (index === 1) refreshUsage();
   }
   function showInspector(targetId) {
-    if (!pane.hidden) {
+    if (inspector.hidden) {
       showTab(0);
       sidebar.scrollTop = 0;
     }
@@ -97,7 +103,9 @@ export function mountAssistance(getContext) {
       e.stopPropagation();
       if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
         e.preventDefault();
-        const next = e.key === "Home" ? 0 : e.key === "End" ? 1 : 1 - i;
+        const visible=tabs.filter(t=>!t.hidden);
+        const offset=visible.indexOf(tab)+(e.key==="ArrowLeft" ? -1 : 1);
+        const next=tabs.indexOf(e.key==="Home" ? visible[0] : e.key==="End" ? visible.at(-1) : visible[(offset+visible.length)%visible.length]);
         tabs[next].focus();
         showTab(next);
       }
@@ -294,5 +302,6 @@ export function mountAssistance(getContext) {
     // Use the template default on startup and the user's selection on later switches.
     showTab(tabs.findIndex(tab => tab.getAttribute("aria-selected") === "true"));
   }
-  return { switchProject, showInspector };
+  if (!hosted) showTab(0);
+  return { switchProject, showInspector, refreshCreator };
 }

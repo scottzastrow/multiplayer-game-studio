@@ -1,3 +1,4 @@
+import { attackPreset, validateGameplay } from "../../../engine/artifacts/adjunct-sdk-v1/attack.mjs";
 import { tileMedia } from "../../../studio/extensions/tile-package.mjs";
 import { deflateSync, crc32 } from "node:zlib";
 import { boundaryCollisionRectangles } from "../../../studio/playable-boundaries.js";
@@ -102,21 +103,6 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
     fail(`Level ${level.mapId} has a displaced section; Generic Grid export requires its only section at the world origin.`);
   }
   const imported = new Map(importedRows.map(row => [row.asset_id, row]));
-  if (document.movementMode === "side-view") {
-    fail("Side-view Jump / Flap movement is local Studio-only; use top-down movement before Engine ZIP export.");
-  }
-  if ((document.forwardSpeed ?? 100) !== 100) {
-    fail("Forward Speed is local to side-view Studio Play. Reset it to 100% before Engine ZIP export.");
-  }
-  if (document.bumpOnJump !== undefined && document.bumpOnJump !== 50) {
-    fail("Bump on Jump tuning is local Studio-only; reset it to 50% before Engine ZIP export.");
-  }
-  if (document.playerSprites?.idle || document.playerSprites?.walk ||
-      document.player2Sprites?.idle || document.player2Sprites?.walk ||
-      document.playerSprites?.flap || document.player2Sprites?.flap ||
-      document.playerSprites?.airIdle || document.player2Sprites?.airIdle) {
-    fail("Generic Grid player Idle/Walk/Jump/Air Idle artwork is local Studio-only; remove these assignments before Engine ZIP export.");
-  }
   const media = new Map();
   const objects = [];
   const collisions = [];
@@ -130,7 +116,7 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
     collisionIds.add(collisionId);
     collisions.push({ id: collisionId, objectId, shape: { type: "rect", width: rect.width, height: rect.height } });
   };
-  const mediaFor = object => {
+  const mediaFor = (object, actor = false) => {
     const asset = assetCatalog[object.assetId];
     if (object.tilePaint) {
       const descriptor = tileMedia(object, imported);
@@ -140,13 +126,14 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
     if (asset.imported) {
       const row = imported.get(object.assetId);
       if (!row) fail(`Object ${object.id} references missing imported artwork ${object.assetId}.`);
-      if (row.source_path?.toLowerCase().endsWith(".gif") ||
-          row.source_filename?.toLowerCase().endsWith(".gif")) {
+      const gif = row.source_path?.toLowerCase().endsWith(".gif") ||
+        row.source_filename?.toLowerCase().endsWith(".gif");
+      if (gif && !actor) {
         fail(`Object ${object.id} uses GIF artwork; Engine ZIP export supports PNG only. Remove the GIF placement before exporting.`);
       }
       const mediaId = `imported-${row.sha256.slice(0, 24)}`;
       const descriptor = {
-        mediaId, file: `${mediaId}.png`, kind: "imported", assetId: row.asset_id,
+        mediaId, file: `${mediaId}.png`, kind: "imported", assetId: row.asset_id, ...(gif ? { animationGif: true } : {}),
         provenance: { author: row.author, source: row.source, sourceFilename: row.source_filename }
       };
       const previous = media.get(mediaId);
@@ -166,6 +153,23 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
     }
     return mediaId;
   };
+  let gameplay;
+  const sprites = [document.playerSprites, document.player2Sprites ?? document.playerSprites];
+  if (document.playerAttack || document.player2Attack || document.movementMode === "side-view" ||
+      sprites.some(s => Object.values(s ?? {}).some(Boolean)) ||
+      (document.forwardSpeed ?? 100) !== 100 || (document.bumpOnJump ?? 50) !== 50) {
+    const actorMedia = assetId => assetId ? mediaFor({ assetId, id: "player" }, true) : null;
+    const first = document.playerAttack ?? attackPreset();
+    gameplay = validateGameplay({
+      movementMode: document.movementMode ?? "top-down", forwardSpeed: document.forwardSpeed ?? 100,
+      jumpsPerAirtime: document.jumpsPerAirtime ?? 1, bumpOnJump: document.bumpOnJump ?? 50,
+      sprites: sprites.map(s => Object.fromEntries(Object.entries(s ?? {}).map(([k,v]) => [k,actorMedia(v)]))),
+      attacks: [first, document.player2Attack ?? first].map(a => ({
+        ...a, animation: { ...a.animation, assetId:actorMedia(a.animation.assetId) },
+        effect: { ...a.effect, assetId:actorMedia(a.effect.assetId) }
+      })), sheets: {}
+    }, id => media.has(id));
+  }
   for (const object of document.objects) {
     if (object.type === "spawn") {
       spawns.push({
@@ -263,7 +267,7 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
   return {
     campaign: {
       schemaVersion: 1, startingLevelId: level.mapId, startingSectionId: section.sectionId,
-      settings: { playerSpeed: 2 },
+      settings: { playerSpeed: 2, ...(gameplay ? { gameplay } : {}) },
       levels: [{
         id: level.mapId, name: document.name,
         map: {

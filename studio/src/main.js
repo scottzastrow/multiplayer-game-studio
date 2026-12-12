@@ -1,3 +1,6 @@
+import { syncAttackEditor } from "./attack-editor.js";
+import { prepareAttackArtwork, attackFor } from "../extensions/attack-play.js";
+import { prepareAdjuncts } from "../../engine/artifacts/adjunct-sdk-v1/index.mjs";
 import { editorContext } from "../extensions/assistance-context.js";
 import { mountLogout } from "./logout.js";
 import { mountAssistance } from "./assistance.js";
@@ -131,6 +134,8 @@ const playHost = $("#play-host");
 let playerSettingsReturnFocus = null;
 let playerControllerStatusTimer = null;
 let connectedPlayNoticeDismissed = false;
+let assistance;
+const emptyAdjuncts = Object.freeze([]);
 const state = {
   artworkPlayerIndex: 0,
   document: null,
@@ -320,7 +325,8 @@ function updatePlayerSettings() {
   $("#player-mode-summary").textContent = selected.label;
   $("#player-control-mode").value = state.playerControlMode;
   $("#player-control-bindings").textContent = state.model === generic.MODEL
-    ? `WASD / Arrow keys: Move.${rootSection()?.document.movementMode === "side-view"
+    ? `WASD / Arrow keys: Move.${attackFor(rootSection()?.document, state.artworkPlayerIndex)?.enabled
+      ? " F / left click / RT: Attack." : ""}${rootSection()?.document.movementMode === "side-view"
       ? state.playerControlMode === "keyboard-only" ? " Space: Jump / Flap; in-cycle presses add lift without restarting the wings."
         : state.playerControlMode === "keyboard-mouse" ? " Right-click: Jump / Flap; in-cycle presses add lift without restarting the wings."
           : " Jump / Flap requires Keyboard Only or Keyboard + Mouse."
@@ -355,6 +361,15 @@ function updatePlayerSettings() {
   const sprites = player2 ? rootSection()?.document.player2Sprites ?? rootSection()?.document.playerSprites
     : rootSection()?.document.playerSprites;
   const root = rootSection()?.document;
+  if (genericSettings && root) syncAttackEditor($("#attack-settings"), root, state.artworkPlayerIndex,
+    state.importedAssets, state.artwork, $("#player-sprite-inherit").disabled, (field, value) => {
+      if (isPlaying() || state.saving || state.switching || activeSection()?.mapId !== state.identity?.mapId) return;
+      const next = { ...state.document };
+      if (value) next[field] = value;
+      else delete next[field];
+      commitDocument(next);
+      setStatus("Attack updated. Save Level to keep your settings.");
+    });
   const lives = generic.playerLivesSettings(root, state.artworkPlayerIndex);
   $("#player-starting-lives").value = String(lives.count);
   $("#player-infinite-lives").checked = lives.infinite;
@@ -828,6 +843,7 @@ function updateBuildCapacity() {
 }
 
 function refreshChrome({ structure = true } = {}) {
+  assistance?.refreshCreator();
   if (activeSection() && activeSection().document !== state.document) activeSection().document = state.document;
   const loaded = Boolean(state.document);
   updateBuildCapacity();
@@ -4031,8 +4047,13 @@ async function play() {
     });
     if (state.model === generic.MODEL) {
       playArtwork = await prepareHeatArtwork(playSections, ASSET_CATALOG, state.artwork);
+      playArtwork = await prepareAttackArtwork(attackFor(rootSection()?.document ?? state.document, state.artworkPlayerIndex),
+        playArtwork, state.importedAssets);
     }
     if (play.run !== preparation) return;
+    if (usesConnectedPreview() && playSections.some(s=>s.document.adjuncts?.length)) {
+      throw new Error("AI Creator preview currently requires one Generic Grid section.");
+    }
     if (usesConnectedPreview()) {
       connected = createConnectedPreview(playSections, { mapId: state.identity.mapId, model: state.model, assetCatalog: ASSET_CATALOG,
         rootDocument: rootSection()?.document, interactionState, playerIndex: state.artworkPlayerIndex,
@@ -6028,13 +6049,12 @@ async function openStudio() {
   await workspace.init(targetId => assistance?.showInspector(targetId));
 }
 
-let assistance;
 openStudio().catch(error => {
   $("#save-state").textContent = "Not loaded";
   $("#save-state").className = "save-state dirty";
   setStatus(`Could not open game: ${error.message}`, true);
 }).then(() => {
-  if (import.meta.env.BASE_URL !== "/studio/" || (!workspace && !state.document)) return;
+  if (!workspace && !state.document) return;
   assistance = mountAssistance(() => {
     if (workspace) return workspace.assistanceContext();
     const meter = $("#build-capacity");
@@ -6044,7 +6064,21 @@ openStudio().catch(error => {
       capacity: meter.classList.contains("over-limit") ? "over" :
         meter.classList.contains("warning") ? "near" : undefined
     };
-  });
+  }, () => {
+    if (workspace || state.model !== generic.MODEL || !state.document || usesConnectedPreview()) return null;
+    return {
+      key:JSON.stringify([state.identity.projectId,state.identity.mapId,state.activeSectionId]),
+      project:state.identity.projectId, level:state.identity.mapId,
+      items:state.document.adjuncts ?? emptyAdjuncts,
+      resources:()=>generic.adjunctResources(state.document,ASSET_CATALOG),
+      document:()=>structuredClone(state.document),
+      apply(items) {
+        if (isPlaying() || state.saving || state.switching) throw new Error("Finish the current operation before applying an adjunct.");
+        prepareAdjuncts(items,"generic-grid",generic.adjunctResources(state.document,ASSET_CATALOG));
+        commitDocument({...state.document,adjuncts:items});
+      }
+    };
+  }, import.meta.env.BASE_URL === "/studio/");
   assistance.switchProject(workspace ? workspace.assistanceProject() : state.identity.projectId);
   if (workspace) window.addEventListener("studio-skyriders-project", () => assistance.switchProject(workspace.assistanceProject()));
 });

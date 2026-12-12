@@ -121,6 +121,31 @@ const genericPackage = buildGamePackage({
 });
 assert.equal(genericPackage.manifest.gamePackage.sdkVersion, "0.4.0");
 assert.equal(genericPackage.manifest.gamePackage.adapter.id, "generic-grid");
+// Preserve original Windows source bytes, effective settings and ordered declarations.
+const source = '// Score bonus\r\nexport function onEvent({event, settings}) {\r\n' +
+  '  if (!settings.enabled) return {};\r\n' +
+  '  return {commands:event.playerIds.map(id => ({type:"score.add",playerId:id,amount:settings.amount}))};\r\n}\r\n';
+const adjunct = {source, declaration: {
+  id:"award", events:["tick"], capabilities:["score.add"],
+  settings:{
+    amount:{type:"integer",label:"Points",min:1,max:10,default:1},
+    enabled:{type:"boolean",label:"Enabled",default:true},
+    mode:{type:"choice",label:"Display",options:["short","full"],default:"short"},
+    artwork:{type:"ref",label:"Image",kind:"image",default:Object.keys(genericRequired)[0]},
+    goal:{type:"ref",label:"Goal",kind:"zone",default:{levelId:genericDocument.id,zoneId:"painted-art"}}
+  }, values:{amount:5,mode:"full"}
+}};
+const packAdjuncts = adjuncts => buildGamePackage({
+  model:generic.MODEL,theme:genericTheme,campaign:genericOutput.campaign,media:genericBytes,adjuncts
+});
+const withCode = packAdjuncts([adjunct]);
+const scriptFiles = unzipSync(withCode.bytes);
+assert.deepEqual(Buffer.from(scriptFiles["adjuncts/award.js"]),Buffer.from(source));
+assert.equal(withCode.manifest.gamePackage.schemaVersion,2);
+assert.equal(withCode.manifest.gamePackage.adjuncts.items[0].sha256,calculateThemeAssetHash(Buffer.from(source)));
+assert.deepEqual(withCode.manifest.gamePackage.adjuncts.items[0].values,{amount:5,mode:"full"});
+assert.notEqual(withCode.manifest.assetsDigest,packAdjuncts([{...adjunct,source:source.replaceAll("\r\n","\n")}]).manifest.assetsDigest);
+assert.throws(()=>packAdjuncts([{...adjunct,declaration:{...adjunct.declaration,values:{artwork:"missing"}}}]),/award.*reference/);
 const packagedGenericCampaign = validateGameCampaign(readJson(unzipSync(genericPackage.bytes)["campaign.json"]));
 assert.deepEqual(packagedGenericCampaign, genericOutput.campaign);
 const packagedGenericMap = packagedGenericCampaign.levels[0].map.sections[0].map;

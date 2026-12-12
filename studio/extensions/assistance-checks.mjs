@@ -30,8 +30,8 @@ In Play, check the player's HP while standing on it. Damage continues during con
   },
   flying: {
     required: [/generic grid/i, /side[ -]view|jump\s*\/\s*flap/i, /local|preview|studio play/i, /unsupported|reject|cannot|can't|not (?:yet )?support|won't|block|doesn't support|not (?:currently )?export/i],
-    conflicts: /convert (?:it|this|your game) to skyriders|publish (?:it|this) (?:via|through) skyriders/i,
-    answer: `Generic Grid supports flying in Studio Play. Engine ZIP export rejects Side-view Jump / Flap, scrolling backgrounds, heat, placed GIFs and custom player artwork. Keep the flying prototype. For an exportable version, use top-down movement, one active level with one section, two clear player starts and compatible static artwork. Skyriders publishes its own saved copies and cannot convert this project.`
+    conflicts: /rejects? side-view|side-view (?:is )?(?:unsupported|local only)|convert (?:it|this|your game) to skyriders|publish (?:it|this) (?:via|through) skyriders/i,
+    answer: `Generic Grid supports Side-view Jump / Flap in Studio Play and export to the matching Engine branch. Engine ZIP export still rejects scrolling backgrounds, heat, placed GIF objects and custom lives. Check for one level, one section, two open player starts and compatible animation sheets.`
   }
 };
 

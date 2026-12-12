@@ -1,7 +1,25 @@
 <div class="panel-title ai-tabs" role="tablist" aria-label="Studio tools">
   <button type="button" id="inspector-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="inspector-panel">Inspector</button>
   <button type="button" id="ai-tab" role="tab" aria-selected="true" aria-controls="ai-panel">AI Assistance</button>
+  <button type="button" id="creator-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="creator-panel">AI Creator</button>
 </div>
+<section id="creator-panel" role="tabpanel" aria-labelledby="creator-tab" hidden>
+  <p class="creator-unavailable">AI Creator supports single-section Generic Grid games. Open one to edit its adjuncts.</p>
+  <div class="creator-editor">
+    <div class="creator-provider">
+      <label>Feature request<textarea class="creator-prompt" rows="3" maxlength="2000"></textarea></label>
+      <button type="button" class="creator-generate">Generate draft</button>
+    </div>
+    <label>Game adjunct<select class="creator-list"></select></label>
+    <label>Import JavaScript<input type="file" class="creator-file" accept=".js,text/javascript"></label>
+    <label>JavaScript<textarea class="creator-source" rows="9" spellcheck="false"></textarea></label>
+    <label>Declaration and settings<textarea class="creator-declaration" rows="7" spellcheck="false"></textarea></label>
+    <button type="button" class="creator-apply">Apply to game</button>
+    <button type="button" class="creator-remove">Remove adjunct</button>
+    <button type="button" class="creator-handoff">Download draft ZIP</button>
+    <p class="creator-status" role="status"></p>
+  </div>
+</section>
 <section id="ai-panel" role="tabpanel" aria-labelledby="ai-tab">
   <div class="ai-bar">
     <label id="ai-quota" for="ai-usage" title="Your daily prompt usage resets at midnight UTC. Stopped attempts can count.">

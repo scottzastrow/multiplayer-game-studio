@@ -1,3 +1,4 @@
+import { convertAttackGif } from "./extensions/attack-sheet.mjs";
 import { createAssistance } from "./extensions/assistance.mjs";
 import { distributeHostedArtwork } from "./hosted-starter-artwork.mjs";
 import { loadStarter } from "./ostrich-starter.mjs";
@@ -40,7 +41,8 @@ import {
 
 register("./scripts/public-runtime-loader.mjs", import.meta.url);
 const { buildGamePackage, packageAssetProvenance } = await import("./extensions/game-package.mjs");
-const { GamePackageManifestSchema, MAX_THEME_ARCHIVE_ENTRIES, MAX_THEME_EXTRACTED_BYTES } =
+const { zipSync } = await import("fflate");
+const { GamePackageManifestSchema, MAX_THEME_ARCHIVE_BYTES, MAX_THEME_ARCHIVE_ENTRIES, MAX_THEME_EXTRACTED_BYTES } =
   await import("@multiplayer-game/theme-sdk/package");
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -525,8 +527,9 @@ function openWorkspace(databasePath, gamesDirectory) {
       realDirectory(assetsDirectory, "Project assets directory");
       const importDirectory = resolve(assetsDirectory, row.import_id);
       realDirectory(importDirectory, `Imported artwork directory ${row.import_id}`);
-      file = resolve(importDirectory, `${row.asset_id}.png`);
-      if (relative(assetsDirectory, file).startsWith("..") || relative(importDirectory, file) !== `${row.asset_id}.png`) {
+      const filename = `${row.asset_id}.${descriptor.animationGif ? "gif" : "png"}`;
+      file = resolve(importDirectory, filename);
+      if (relative(assetsDirectory, file).startsWith("..") || relative(importDirectory, file) !== filename) {
         throw new TypeError(`Imported artwork path escaped its saved project: ${row.asset_id}.`);
       }
       expectedHash = row.sha256;
@@ -556,6 +559,49 @@ function openWorkspace(databasePath, gamesDirectory) {
       throw new TypeError(`Required package artwork ${descriptor.mediaId} no longer matches its saved SHA-256 hash.`);
     }
     return bytes;
+  }
+
+  function creatorDraft(projectId, input) {
+    const project = database.prepare("SELECT project_id, name, model, author FROM projects WHERE project_id=?").get(projectId);
+    if (project?.model !== generic.MODEL) throw new TypeError("Draft handoff requires a saved Generic Grid game.");
+    const listing = levelList(projectId);
+    const levels = listing.levels.filter(l=>!l.deletedAt).map(l=>levelSectionPayload(projectId,l.mapId));
+    const draft = generic.validateFloorDocument(input.document,assetCatalogFor(projectId,generic.MODEL));
+    const level = levels.find(l=>l.sections.some(s=>s.document.id===draft.id));
+    const section = level?.sections.find(s=>s.document.id===draft.id);
+    if (!section) throw new TypeError("Save this level before downloading a handoff.");
+    section.document=draft;
+    if (typeof input.source !== "string" || Buffer.byteLength(input.source)>8192 ||
+        typeof input.declaration !== "string" || Buffer.byteLength(input.declaration)>16384) throw new TypeError("Draft exceeds the source or declaration limit.");
+    const entries = Object.create(null);
+    let size = 0;
+    function add(path,bytes) {
+      size+=bytes.length;
+      if (size > MAX_THEME_EXTRACTED_BYTES || Object.keys(entries).length>=MAX_THEME_ARCHIVE_ENTRIES)
+        throw new RangeError("Draft exceeds the game archive budget.");
+      entries[path]=bytes;
+    }
+    const media = rowsForProjectAssets(projectId);
+    for (const asset of media) {
+      if (![asset.assetId,asset.importId].every(isProjectMapId)) throw new TypeError("Invalid saved artwork identity.");
+      const dir = resolve(gamesDirectory, projectId, "assets", asset.importId);
+      for (const directory of [gamesDirectory,resolve(gamesDirectory,projectId),resolve(dir,".."),dir]) realDirectory(directory,"Artwork directory");
+      const name = asset.assetId+"."+asset.format, file = resolve(dir,name);
+      const stat = lstatSync(file);
+      if (!stat.isFile() || stat.size+size>MAX_THEME_EXTRACTED_BYTES) throw new TypeError("Artwork cannot be packaged.");
+      const bytes = readFileSync(file);
+      if (sha256(bytes)!==asset.sha256) throw new TypeError("Saved artwork checksum mismatch.");
+      asset.path="art/"+name; add(asset.path,bytes);
+    }
+    add("studio-draft.json",Buffer.from(JSON.stringify({kind:"studio-creator-draft",version:1,project,
+      startingMapId:listing.startingMapId,levels,media},null,2)));
+    for (const l of levels) for (const sec of l.sections) for (const item of sec.document.adjuncts ?? [])
+      add("adjuncts/"+encodeURIComponent(l.levelMapId)+"/"+encodeURIComponent(sec.sectionId)+"/"+item.declaration.id+".js",Buffer.from(item.source));
+    add("draft/feature.js",Buffer.from(input.source));
+    add("draft/declaration.txt",Buffer.from(input.declaration));
+    const archive=zipSync(entries,{level:0});
+    if (archive.length>MAX_THEME_ARCHIVE_BYTES) throw new RangeError("Draft exceeds the ZIP byte limit.");
+    return archive;
   }
 
   function createSavedGamePackage(projectId, input) {
@@ -616,7 +662,9 @@ function openWorkspace(databasePath, gamesDirectory) {
       if (mediaSources.size + 2 > MAX_THEME_ARCHIVE_ENTRIES) throw new RangeError("Game package exceeds the ZIP entry limit.");
       let mediaBytes = 0;
       for (const descriptor of mediaSources.values()) {
-        const bytes = verifiedPackageMedia(projectId, descriptor, importedById);
+        const source = verifiedPackageMedia(projectId, descriptor, importedById);
+        const bytes = descriptor.animationGif
+          ? convertAttackGif(source, descriptor.mediaId, campaign.settings.gameplay) : source;
         mediaBytes += bytes.length;
         if (mediaBytes > MAX_THEME_EXTRACTED_BYTES) throw new RangeError("Game package artwork exceeds the extracted size limit.");
         const path = `art/${descriptor.mediaId}.png`;
@@ -635,7 +683,8 @@ function openWorkspace(databasePath, gamesDirectory) {
       });
       let result;
       try {
-        result = buildGamePackage({ model, theme, campaign, media });
+        result = buildGamePackage({ model, theme, campaign, media,
+          adjuncts: model === generic.MODEL ? levels[0].sections[0].document.adjuncts : undefined });
       } catch (error) {
         if (error?.name === "ZodError") {
           throw new TypeError(`The saved ${model} campaign is not valid for the Engine package contract: ${error.message}`);
@@ -1399,11 +1448,20 @@ function openWorkspace(databasePath, gamesDirectory) {
     }
     const packageCreditsMatch = /^\/api\/projects\/([^/]+)\/export-credits$/.exec(path);
     const gamePackageMatch = /^\/api\/projects\/([^/]+)\/export-game$/.exec(path);
-    if (packageCreditsMatch || gamePackageMatch) {
-      const projectId = (packageCreditsMatch ?? gamePackageMatch)[1];
+    const creatorDraftMatch = /^\/api\/projects\/([^/]+)\/creator-draft$/.exec(path);
+    if (packageCreditsMatch || gamePackageMatch || creatorDraftMatch) {
+      const projectId = (packageCreditsMatch ?? gamePackageMatch ?? creatorDraftMatch)[1];
       try {
         if (!isProjectMapId(projectId)) throw new TypeError("Invalid project ID.");
         if (!projectExists(projectId)) levelError("Game not found.", 404);
+        if (creatorDraftMatch) {
+          if(request.method!=="POST") return send(response,405,{error:"Use POST."});
+          const bytes=creatorDraft(projectId,await readJson(request,MAX_THEME_EXTRACTED_BYTES));
+          response.writeHead(200,{"content-type":"application/zip","cache-control":"no-store",
+            "content-disposition":'attachment; filename="studio-draft.zip"'});
+          response.end(bytes);
+          return;
+        }
         if (packageCreditsMatch) {
           if (request.method !== "GET") {
             send(response, 405, { error: "Method not allowed." });
