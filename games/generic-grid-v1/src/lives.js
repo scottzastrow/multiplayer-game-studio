@@ -1,6 +1,10 @@
 import { isEditablePng, placementColliders } from "../../../studio/imported-collision.js";
 
 export function playerLivesSettings(document, playerIndex = 0) {
+  const p = document?.characters?.players[playerIndex];
+  if (p && (playerIndex>=2 || !document[playerIndex===1?"player2Lives":"playerLives"])) {
+    return {count:p.lives,infinite:p.infinite};
+  }
   return document?.[playerIndex === 1 ? "player2Lives" : "playerLives"] ?? { count: 3, infinite: false };
 }
 
@@ -14,6 +18,7 @@ export function validatePlayerLives(settings) {
 
 export function createPlayerLives(sections, catalog, document, playerIndex, start, heat, scrolling, isWalkable) {
   const settings = playerLivesSettings(document, playerIndex);
+  const delay=(document.characters?.players[playerIndex]?.respawn??0)*30;
   const colliders = [], ledges = [];
   for (const { document: design, origin = { x: 0, y: 0 } } of sections) {
     for (const object of design.objects) {
@@ -54,11 +59,17 @@ export function createPlayerLives(sections, catalog, document, playerIndex, star
     step(entities, tick, onDeath) {
       for (const player of entities.values()) {
         if (player.state.gameOver || player.state.hp > 0) continue;
+        if(player.state.respawning) {
+          if(tick>=player.state.respawning) entities.update(player.id,current=>({...current,
+            state:{...current.state,respawning:0,hp:current.state.maxHp}}));
+          continue;
+        }
         const livesRemaining = settings.infinite ? "infinite" : player.state.livesRemaining - 1;
         const gameOver = livesRemaining === 0;
         const { position, grounded } = gameOver ? { position: player.position, grounded: false } : chooseLedge(player);
         entities.update(player.id, current => ({ ...current, position,
-          state: { ...current.state, hp: gameOver ? 0 : current.state.maxHp, livesRemaining, gameOver,
+          state: { ...current.state, hp: gameOver || delay ? 0 : current.state.maxHp, livesRemaining, gameOver,
+            ...(!gameOver && delay ? {respawning:tick+delay}:{}),
             deaths: current.state.deaths + 1, moving: false, velocityY: 0, jumpsUsed: 0,
             grounded,
             flapUntilTick: tick }

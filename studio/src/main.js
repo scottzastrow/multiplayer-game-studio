@@ -1,5 +1,5 @@
-import { syncAttackEditor } from "./attack-editor.js";
-import { prepareAttackArtwork, attackFor } from "../extensions/attack-play.js";
+import { syncRoster, resetRoster } from "./characters.js";
+import { prepareCharacters, prepareAttackArtwork, attackFor } from "../extensions/attack-play.js";
 import { prepareAdjuncts } from "../../engine/artifacts/adjunct-sdk-v1/index.mjs";
 import { editorContext } from "../extensions/assistance-context.js";
 import { mountLogout } from "./logout.js";
@@ -350,6 +350,7 @@ function updatePlayerSettings() {
     : "Camera zoom is saved with the current level; control mode remains a local browser preference.";
   const genericSettings = state.model === generic.MODEL;
   $("#generic-player-sprites").hidden = !genericSettings;
+  if(state.artworkPlayerIndex>=(rootSection()?.document.characters?.players.length??2))state.artworkPlayerIndex=0;
   const player2 = state.artworkPlayerIndex === 1;
   const inherited = player2 && !rootSection()?.document.player2Sprites;
   $("#player-sprite-player").value = String(state.artworkPlayerIndex);
@@ -361,15 +362,29 @@ function updatePlayerSettings() {
   const sprites = player2 ? rootSection()?.document.player2Sprites ?? rootSection()?.document.playerSprites
     : rootSection()?.document.playerSprites;
   const root = rootSection()?.document;
-  if (genericSettings && root) syncAttackEditor($("#attack-settings"), root, state.artworkPlayerIndex,
-    state.importedAssets, state.artwork, $("#player-sprite-inherit").disabled, (field, value) => {
-      if (isPlaying() || state.saving || state.switching || activeSection()?.mapId !== state.identity?.mapId) return;
-      const next = { ...state.document };
-      if (value) next[field] = value;
-      else delete next[field];
-      commitDocument(next);
-      setStatus("Attack updated. Save Level to keep your settings.");
-    });
+  if (genericSettings && root) {
+    const disabled=$("#player-sprite-inherit").disabled;
+    syncRoster(state,root,disabled,updatePlayerSettings,commitDocument,placeCharacterStart);
+    const gravity=$("#gravity");
+    gravity.value=String(root.characters?.gravity??100);
+    gravity.disabled=disabled;
+    gravity.onchange=()=>{
+      if (!gravity.reportValidity())return;
+      const characters=structuredClone(state.document.characters??generic.characterDefaults());
+      characters.gravity=Number(gravity.value);
+      commitDocument({...state.document,characters});
+    };
+    const side=root.movementMode==="side-view";
+    $("#world-movement summary").textContent=(side?"2D Side View":"2D Top-Down")+" · View and movement";
+    $("#gravity-setting").hidden=!side;
+    for (const id of ["generic-bump-on-jump","generic-forward-speed","player-sprite-flap","player-sprite-air-idle"]) {
+      const el=$("#"+id);
+      el.hidden=!side; el.previousElementSibling.hidden=!side;
+      if(el.nextElementSibling?.tagName==="P")el.nextElementSibling.hidden=!side;
+    }
+    $("#player-control-bindings").textContent+= (root.characters ? " Hold Shift to run." : "")+
+      (side ? " Free flight uses all four directions." : " Move north, south, east or west.");
+  }
   const lives = generic.playerLivesSettings(root, state.artworkPlayerIndex);
   $("#player-starting-lives").value = String(lives.count);
   $("#player-infinite-lives").checked = lives.infinite;
@@ -2140,6 +2155,8 @@ function resize() {
 }
 
 function startPanel() {
+  const profile=state.document.characters?.players[state.artworkPlayerIndex];
+  if(profile?.x!==undefined)return 1+Math.floor(profile.x/mapBounds().height);
   const id = state.artworkPlayerIndex === 1 ? "generic-player-2" : "generic-player";
   const start = state.document.objects.find(o => o.assetId === id);
   return start ? 1 + Math.floor((start.transform.x + 16) / mapBounds().height) : 1;
@@ -4049,6 +4066,7 @@ async function play() {
       playArtwork = await prepareHeatArtwork(playSections, ASSET_CATALOG, state.artwork);
       playArtwork = await prepareAttackArtwork(attackFor(rootSection()?.document ?? state.document, state.artworkPlayerIndex),
         playArtwork, state.importedAssets);
+      playArtwork=await prepareCharacters(rootSection()?.document,playArtwork,state.importedAssets);
     }
     if (play.run !== preparation) return;
     if (usesConnectedPreview() && playSections.some(s=>s.document.adjuncts?.length)) {
@@ -4165,6 +4183,37 @@ function stop() {
 }
 
 // ---------------------------------------------------------------- events
+
+function placeCharacterStart(place) {
+  const draft=state.document;
+  const controller=new AbortController();
+  const options={capture:true,signal:controller.signal};
+  $("#player-settings-dialog").close();
+  canvas.classList.add("placing-character");
+  setStatus("Click the map to place the character start. Escape cancels.");
+  const finish=()=>{
+    controller.abort();
+    canvas.classList.remove("placing-character");
+    setStatus("Character placement canceled.");
+  };
+  window.addEventListener("keydown",event=>{
+    if(event.key==="Escape"){ event.preventDefault();event.stopPropagation();finish();openPlayerSettings(); }
+  },options);
+  window.addEventListener("pointerdown",event=>{
+    finish();
+    if(event.target!==canvas || event.button!==0 || isPlaying() || state.document!==draft || state.saving || state.switching)return;
+    event.preventDefault();event.stopPropagation();
+    const point=worldPointFromClient(event.clientX,event.clientY);
+    const x=Math.round(point.x),y=Math.round(point.y);
+    if(x<8 || y<8 || x>draft.bounds.width-8 || y>draft.bounds.height-8) {
+      setStatus("Choose a start inside the root section.",true);
+    } else {
+      place(x,y);
+      if(state.document!==draft)setStatus("Character start placed. Save Level to keep it.");
+    }
+    openPlayerSettings();
+  },options);
+}
 
 function openPlayerSettings() {
   const dialog = $("#player-settings-dialog");
@@ -5213,7 +5262,7 @@ async function runLevelAction(action, values = {}, saveFirst = false) {
 function newGameValues() {
   return generic.validateCreation({
     name: $("#new-name").value, author: $("#new-author").value,
-    model: $("#new-model").value,
+    model: $("#new-model").value, movementMode: $("#new-form").elements.perspective.value,
     ...generic.DEFAULT_DIMENSIONS
   });
 }
@@ -5624,7 +5673,9 @@ function lastOpenMap() {
   return null;
 }
 
+let finishStart;
 function applyDesign(identity, payload, design, assets, sectionData) {
+  resetRoster(); state.artworkPlayerIndex=0;
   const previous = { ...state, scene: { ...state.scene } };
   try {
     installDesign(identity, payload, design, assets, sectionData);
@@ -5647,6 +5698,11 @@ function applyDesign(identity, payload, design, assets, sectionData) {
       }
     }
     throw error;
+  }
+  if (finishStart) {
+    $("#start-screen").close();
+    finishStart();
+    finishStart = null;
   }
   try {
     sessionStorage.setItem(LAST_OPEN_MAP_KEY, JSON.stringify(identity));
@@ -6023,20 +6079,29 @@ async function openFloor() {
     url.searchParams.delete("map");
     history.replaceState(null, "", url);
   }
-  const remembered = selected ? { projectId, mapId } : lastOpenMap();
-  if (remembered) {
+  if (selected) {
     try {
-      const { payload, document: design, assets, sectionData } = await fetchDesign(remembered);
-      applyDesign(remembered, payload, design, assets, sectionData);
+      const identity = { projectId, mapId };
+      const { payload, document: design, assets, sectionData } = await fetchDesign(identity);
+      applyDesign(identity, payload, design, assets, sectionData);
       return;
-    } catch (error) {
-      console.warn("Could not reopen the previous Studio level:", error);
+    } catch {
+      $("#start-error").textContent = "Could not load that game. Select another saved game or start a new one.";
     }
   }
-  const initial = { projectId: ASTRAEUM_PROJECT_ID, mapId: ASTRAEUM_FLOOR_1_MAP_ID };
-  const { payload, document: design, assets, sectionData } = await fetchDesign(initial, true);
-  applyDesign(initial, payload, design, assets, sectionData);
-  if (remembered) setStatus("Could not reopen the previous level. Opened the default game.", true);
+  // Use the existing dialogs, including starter copies and workspace sign-in.
+  // Mount game-specific services only after an explicit choice succeeds.
+  return new Promise(resolve => {
+    finishStart = resolve;
+    const home = $("#start-screen");
+    home.oncancel = event => event.preventDefault();
+    $("#start-open").onclick = showOpenDialog;
+    $("#start-new").onclick = () => $("#new-game").click();
+    $("#start-engine").href = $("#game-engine-link").href;
+    $("#start-logout").hidden = $("#studio-logout").hidden;
+    $("#start-logout").onclick = () => $("#studio-logout").click();
+    home.showModal();
+  });
 }
 
 async function openStudio() {

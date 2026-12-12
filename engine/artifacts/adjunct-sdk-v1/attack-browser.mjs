@@ -3,6 +3,7 @@ export function attackControls(canvas, signal, flap = false) {
   const held = new Set();
   let aim,
     pressed = false,
+    run = false,
     jump = false;
   function press(key) {
     if (!held.size) pressed = true;
@@ -11,10 +12,11 @@ export function attackControls(canvas, signal, flap = false) {
   function reset() {
     held.clear();
     aim = null;
-    pressed = jump = false;
+    run = pressed = jump = false;
   }
   const on = (target, name, handler) => target.addEventListener(name, handler, { signal });
   on(canvas, "keydown", (e) => {
+    if (e.code.startsWith("Shift")) run = true;
     if (e.code === "KeyF" && !e.repeat) {
       press("key");
       e.preventDefault();
@@ -25,6 +27,7 @@ export function attackControls(canvas, signal, flap = false) {
     }
   });
   on(window, "keyup", (e) => {
+    if (e.code.startsWith("Shift")) run = false;
     if (e.code === "KeyF") held.delete("key");
   });
   function point(e) {
@@ -62,6 +65,7 @@ export function attackControls(canvas, signal, flap = false) {
       aimDX: dx / len,
       aimDY: dy / len,
       flapPressed: jump,
+      run,
     };
     pressed = jump = false;
     if (!held.has("pointer")) aim = null;
@@ -112,6 +116,35 @@ export function drawEffects(ctx, effects, imageFor, sheets = {}) {
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+    ctx.restore();
+  }
+}
+
+export function drawComputerCharacters(ctx, view, imageFor, sheets = {}) {
+  for (const a of view.characters ?? []) {
+    if (a.group === "players" || a.hp <= 0) continue;
+    const pose = view.poses.find((p) => p.owner === a.id && p.assetId);
+    const id = pose?.assetId || a.image;
+    ctx.save();
+    const color = a.group === "npcs" ? "#27c2ad" : "#ef555b";
+    if (
+      !id ||
+      !drawSprite(ctx, imageFor(id), sheets[id], pose?.ageMs ?? a.ageMs, a.x, a.y, pose?.mirror ?? a.mirror)
+    ) {
+      ctx.fillStyle = color;
+      ctx.fillRect(a.x - 8, a.y - 8, 16, 16);
+    }
+    ctx.fillStyle = "#1e222c";
+    ctx.fillRect(a.x - 16, a.y - 19, 32, 4);
+    ctx.fillStyle = color;
+    ctx.fillRect(a.x - 16, a.y - 19, (32 * a.hp) / a.maxHp, 4);
+    ctx.textAlign = "center";
+    ctx.font = "bold 12px sans-serif";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#171a24";
+    ctx.strokeText(a.name, a.x, a.y - 23);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(a.name, a.x, a.y - 23);
     ctx.restore();
   }
 }

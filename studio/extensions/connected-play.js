@@ -111,7 +111,7 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
   const world = validateConnectedMapDefinition({
     formatVersion: 1, id: root.document.id, name: root.document.name, cellSize: CELL, sections: maps
   });
-  const previewStart = requiredStarts[isTower ? 0 : playerIndex];
+  const previewStart = requiredStarts[isTower || playerIndex>=2 ? 0 : playerIndex];
   const primarySection = sections.find(section =>
     section.document.objects.some(object => object.assetId === previewStart));
   const primary = primarySection.document.objects.find(object => object.assetId === previewStart);
@@ -149,7 +149,7 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
         const scrolling = createScrollingBackground(sections, assetCatalog, artwork, playerIndex);
         const heat = createGenericHeat(sections, assetCatalog, artwork, scrolling);
         const entities = scrolling?.entities ?? context.entities;
-        const attacks = attackPreview(root.document, playerIndex, context, scrolling, blockers);
+        const attacks = attackPreview(root.document, playerIndex, context, scrolling, blockers, artwork?.attackSheets);
         let input = { x: 0, y: 0 };
         let press = null;
         let tick = 0;
@@ -161,7 +161,9 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
           initialize() {
             if (!context.connectedMap) throw new Error("Connected Play requires the public world runtime.");
             const starts = scrolling ? context.connectedMapSpawns.map(scrolling.authoredSpawn) : context.connectedMapSpawns;
-            const start = starts.find(spawn => spawn.qualifiedId === startId);
+            const profile=root.document.characters?.players[playerIndex];
+            const start = profile && playerIndex>=2 ? {radius:8,position:{x:profile.x,y:profile.y}}
+              : starts.find(spawn => spawn.qualifiedId === startId);
             if (!start) throw new Error("The authored player start was not resolved by the runtime.");
             lives = createPlayerLives(sections, assetCatalog, root.document, playerIndex, start, heat, scrolling,
               (position, radius) => scrolling ? scrolling.isWalkable(position, radius)
@@ -175,7 +177,7 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
             }
             entities.add({
               id: "player", typeId: "connected-player", position: start.position, radius: start.radius,
-              state: { facing: "west", moving: false, startId, ...lives.initialState(primary.health?.maxHp ?? 100) }
+              state: { facing: "west", moving: false, startId, ...lives.initialState(profile?.hp ?? primary.health?.maxHp ?? 100) }
             });
           },
           validateInput: value => (root.document.movementMode === "side-view" && value?.type === "flap" &&
@@ -193,9 +195,22 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
           step(dt, nextTick) {
             tick = nextTick;
             const player = entities.get("player");
+            if (player.state.respawning) {
+              lives.step(entities,tick,()=>attacks.reset());
+              return;
+            }
             if (player.state.gameOver) {
               scrolling?.step(dt);
               heat?.step(dt, entities);
+              return;
+            }
+            if (attacks?.advance) {
+              const next=attacks.advance(tick,dt,player,input,!!press,moveCircle);
+              press=null;
+              entities.update(player.id,current=>({...current,position:next.position,state:{...current.state,...next.state}}));
+              scrolling?.step(dt);
+              heat?.step(dt,entities);
+              lives.step(entities,tick,()=>attacks.reset());
               return;
             }
             const locked = attacks?.begin(tick, dt, player, input);
@@ -273,7 +288,7 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
     isTower, primaryDocument: {
       ...primarySection.document,
       cameraZoom: root.document.cameraZoom ?? 1,
-      ...(isTower ? {} : { playerAttack: root.document.playerAttack, player2Attack: root.document.player2Attack,
+      ...(isTower ? {} : { characters:root.document.characters, playerAttack: root.document.playerAttack, player2Attack: root.document.player2Attack,
         playerSprites: root.document.playerSprites, player2Sprites: root.document.player2Sprites,
         movementMode: root.document.movementMode, jumpsPerAirtime: root.document.jumpsPerAirtime,
         forwardSpeed: root.document.forwardSpeed, bumpOnJump: root.document.bumpOnJump, playerLives: root.document.playerLives,
