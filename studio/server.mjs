@@ -21,6 +21,7 @@ import {
 } from "../games/astraeum-tower/src/project.js";
 import { ASSET_CATALOG } from "../games/astraeum-tower/src/catalog.js";
 import { ASTRAEUM_PROJECT_ID, ASTRAEUM_FLOOR_1_MAP_ID, ASTRAEUM_MODEL, isProjectMapId } from "./project-identity.js";
+import { characterDefaults } from "../engine/artifacts/adjunct-sdk-v1/attack.mjs";
 import * as generic from "../games/generic-grid-v1/src/project.js";
 import { parseAssetUpload, sha256, validateImportFields } from "./asset-import.js";
 import { validateImageCollider } from "./imported-collision.js";
@@ -677,6 +678,7 @@ function openWorkspace(databasePath, gamesDirectory) {
       }
       const createTheme = model === generic.MODEL ? createGenericPackageTheme : createAstraeumPackageTheme;
       const theme = createTheme({
+        slots: campaign.settings.gameplay?.characters?.players.length,
         project, author, course, version: version.trim(),
         assets: { required, optional: {} },
         assetProvenance: packageAssetProvenance(mediaSources.values())
@@ -828,6 +830,10 @@ function openWorkspace(databasePath, gamesDirectory) {
       if (!directory) throw new Error("Could not allocate a unique project directory.");
       const mapId = `map-${randomUUID()}`;
       const document = generic.createDocument(mapId, values.name, { width: values.width, height: values.height });
+      if (values.movementMode) {
+        document.movementMode = values.movementMode;
+        document.characters = characterDefaults();
+      }
       const createdAt = new Date().toISOString();
       const metadata = { formatVersion: 1, projectId, name: values.name, author: values.author,
         model: generic.MODEL, runtimeAdapter: "generic-runtime-v1", mapIds: [mapId], createdAt };

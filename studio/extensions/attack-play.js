@@ -1,12 +1,22 @@
-import { createCombat } from "../../engine/artifacts/adjunct-sdk-v1/attack.mjs";
+import {
+  createCombat,
+  attackPreset,
+  createCharacterWorld,
+  mapCharacterMedia,
+} from "../../engine/artifacts/adjunct-sdk-v1/attack.mjs";
 import {
   attackControls,
   drawEffects,
+  drawComputerCharacters,
   drawSprite,
 } from "../../engine/artifacts/adjunct-sdk-v1/attack-browser.mjs";
 import { attackFrames } from "./attack-frames.js";
 export const attackFor = (doc, index) =>
-  index === 1 ? (doc?.player2Attack ?? doc?.playerAttack) : doc?.playerAttack;
+  index >= 2
+    ? doc?.characters?.players[index]?.attack
+    : index === 1
+      ? (doc?.player2Attack ?? doc?.playerAttack)
+      : doc?.playerAttack;
 const atlasCache = new WeakMap();
 async function decode(image) {
   const response = await fetch(image.src);
@@ -35,9 +45,32 @@ export async function prepareAttackArtwork(attack, artwork, assets) {
   }
   return { ...artwork, attackImages, attackSheets };
 }
-export function attackPreview(doc, index, context, scrolling, rects) {
+export async function prepareCharacters(doc, artwork, assets) {
+  if (!doc?.characters) return artwork;
+  const ids = new Set();
+  mapCharacterMedia(doc.characters, (id) => {
+    ids.add(id);
+    return id;
+  });
+  for (const sprites of [doc.playerSprites, doc.player2Sprites])
+    for (const id of Object.values(sprites ?? {})) if (id) ids.add(id);
+  const attackImages = { ...artwork.attackImages },
+    attackSheets = { ...artwork.attackSheets };
+  for (const id of ids) {
+    const image = artwork.imported[id];
+    if (!image) throw new Error("Missing character artwork. Check Player Settings.");
+    if (assets.find((a) => a.assetId === id)?.format === "gif") {
+      if (!atlasCache.has(image)) atlasCache.set(image, decode(image));
+      const { atlas, sheet } = await atlasCache.get(image);
+      attackImages[id] = atlas;
+      attackSheets[id] = sheet;
+    }
+  }
+  return { ...artwork, attackImages, attackSheets };
+}
+export function attackPreview(doc, index, context, scrolling, rects, characterSheets = {}) {
   const attack = attackFor(doc, index);
-  if (!attack?.enabled) return null;
+  if (!attack?.enabled && !doc.characters) return null;
   const combat = createCombat();
   let control = {},
     now = 0,
@@ -60,6 +93,63 @@ export function attackPreview(doc, index, context, scrolling, rects) {
           Math.hypot(Math.max(b.x - x, 0, x - b.x - b.width), Math.max(b.y - y, 0, y - b.y - b.height)) < r,
       )
     );
+  }
+  if (doc.characters) {
+    const world = createCharacterWorld({
+      ...doc,
+      forwardSpeed: doc.forwardSpeed ?? 100,
+      bumpOnJump: doc.bumpOnJump ?? 50,
+      sheets: characterSheets,
+      attacks: doc.characters.players.map((p, i) => attackFor(doc, i) ?? attackPreset()),
+      sprites: doc.characters.players.map(
+        (p, i) =>
+          (i === 0 ? doc.playerSprites : i === 1 ? (doc.player2Sprites ?? doc.playerSprites) : {}) ?? {},
+      ),
+    });
+    return {
+      input(v) {
+        control = { ...v, attackPressed: v.attackPressed || control.attackPressed };
+      },
+      advance(tick, dt, player, input, flapPressed, move) {
+        const result = world.step(
+          tick,
+          Math.round(1 / dt),
+          [
+            {
+              ...control,
+              id: "player",
+              slot: index,
+              ...player.position,
+              hp: player.state.hp,
+              moveX: input.x,
+              moveY: input.y,
+              flapPressed,
+            },
+          ],
+          move,
+          blocked,
+        );
+        control = { ...control, attackPressed: false };
+        view = { ...result.view, characters: result.actors };
+        events = result.events;
+        const a = result.actors[0];
+        return {
+          position: { x: a.x, y: a.y },
+          state: { hp: a.hp, moving: a.moving, facing: a.mirror ? "east" : "west" },
+          points: result.hits.reduce((n, h) => n + (h.owner === "player" ? h.points : 0), 0),
+        };
+      },
+      reset() {
+        world.reset("player");
+        control = {};
+      },
+      get view() {
+        return view;
+      },
+      get events() {
+        return events;
+      },
+    };
   }
   return {
     input(value) {
@@ -100,7 +190,7 @@ export function attackPreview(doc, index, context, scrolling, rects) {
   };
 }
 export function attackPlayer(canvas, signal, doc, index, artwork) {
-  if (!attackFor(doc, index)?.enabled) return null;
+  if (!attackFor(doc, index)?.enabled && !doc.characters) return null;
   const read = attackControls(canvas, signal);
   let x = 0,
     y = 0;
@@ -112,13 +202,18 @@ export function attackPlayer(canvas, signal, doc, index, artwork) {
       x = (player.position.x - camera.x) * zoom;
       y = (player.position.y - camera.y) * zoom;
       const view = snapshot.attack,
-        pose = view?.poses[0];
+        actor = view?.characters?.find((a) => a.id === "player"),
+        image = (id) => artwork?.attackImages?.[id] ?? artwork?.imported?.[id],
+        pose =
+          view?.poses.find((p) => p.owner === "player" && p.assetId) ??
+          (actor?.image ? { ...actor, assetId: actor.image } : null);
+      if (view?.characters) drawComputerCharacters(ctx, view, image, artwork?.attackSheets);
       if (pose?.assetId) {
         renderer.dispose();
         drawSprite(
           ctx,
-          artwork.attackImages[pose.assetId],
-          artwork.attackSheets[pose.assetId],
+          image(pose.assetId),
+          artwork.attackSheets?.[pose.assetId],
           pose.ageMs,
           player.position.x,
           player.position.y,

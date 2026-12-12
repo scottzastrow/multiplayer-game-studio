@@ -1,3 +1,4 @@
+import { validateCharacters } from "./characters.mjs";
 // Attack API v1. All distances are world pixels and all timings are milliseconds.
 export const behaviors = ["stationary", "expanding", "traveling"];
 export const attackEvents = [
@@ -100,6 +101,7 @@ export function validateGameplay(g, has = () => true) {
     object(g) &&
       Object.keys(g).every((k) =>
         [
+          "characters",
           "movementMode",
           "forwardSpeed",
           "bumpOnJump",
@@ -111,15 +113,17 @@ export function validateGameplay(g, has = () => true) {
       ),
     "gameplay",
   );
+  if (g.characters !== undefined) validateCharacters(g.characters, has);
+  const slots = g.characters?.players.length ?? 2;
   check(["side-view", "top-down"].includes(g.movementMode), "movement mode");
   range(g.forwardSpeed, 25, 200, "forward speed");
   range(g.bumpOnJump, 20, 100, "jump");
   if (g.jumpsPerAirtime !== "unlimited") range(g.jumpsPerAirtime, 1, 100, "jumps");
   check(
     Array.isArray(g.attacks) &&
-      g.attacks.length === 2 &&
+      g.attacks.length === slots &&
       Array.isArray(g.sprites) &&
-      g.sprites.length === 2,
+      g.sprites.length === slots,
     "player slots",
   );
   for (const a of g.attacks) validateAttack(a, has);
@@ -130,7 +134,7 @@ export function validateGameplay(g, has = () => true) {
     );
     for (const id of Object.values(s)) asset(id, has, "sprite");
   }
-  check(object(g.sheets) && Object.keys(g.sheets).length <= 12, "sheets");
+  check(object(g.sheets) && Object.keys(g.sheets).length <= (g.characters ? 96 : 12), "sheets");
   for (const [id, s] of Object.entries(g.sheets)) {
     asset(id, has, "sheet");
     check(
@@ -328,7 +332,7 @@ export function createCombat() {
 
 export const SIDE_VIEW_PHYSICS = Object.freeze({ gravity: 0.35, boost: 5, maxRise: 12, maxFall: 12 });
 
-function horizontalSpeed(percent = 100) {
+export function horizontalSpeed(percent = 100) {
   // Keep the slow range and default intact. From 100% to 200%, ramp from 4 to 16 px per tick.
   return percent <= 100 ? (4 * percent) / 100 : 4 + (12 * (percent - 100)) / 100;
 }
@@ -363,7 +367,8 @@ export function stepSideView(
   flapTicks = 0,
   duringWingbeat = false,
 ) {
-  const { gravity, boost, maxRise, maxFall } = SIDE_VIEW_PHYSICS;
+  const { boost, maxRise, maxFall } = SIDE_VIEW_PHYSICS;
+  const gravity = SIDE_VIEW_PHYSICS.gravity * ((settings.characters?.gravity ?? 100) / 100);
   const old = player.state;
   const supported = move(player.position, { x: 0, y: 0.5 }, player.radius).y - player.position.y < 0.01;
   let jumpsUsed = supported && (old.velocityY ?? 0) >= 0 ? 0 : (old.jumpsUsed ?? 0);
@@ -393,7 +398,7 @@ export function stepSideView(
   velocityY = Math.min(maxFall, velocityY + gravity);
   const horizontal = move(
     player.position,
-    { x: input.x * horizontalSpeed(settings.forwardSpeed), y: 0 },
+    { x: input.x * horizontalSpeed(settings.forwardSpeed) * (settings.pace ?? 1), y: 0 },
     player.radius,
   );
   const position = move(horizontal, { x: 0, y: velocityY }, player.radius);
@@ -418,3 +423,5 @@ export function stepSideView(
     },
   };
 }
+
+export * from "./characters.mjs";

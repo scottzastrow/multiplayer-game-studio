@@ -8,7 +8,7 @@ export const navigationFacts = engine + " " + studio;
 const locations = new Map([
   ["log out", logout],
   ["open game", "Click Open Game in Studio’s top toolbar, next to New Game."],
-  ["new game", "Click New Game in Studio’s top toolbar, next to Open Game."],
+  ["new game", "Click Start a new game on the welcome screen or New Game on the top toolbar. Choose 2D Top-Down or 2D Side View."],
   ["inspector", "Click Inspector beside AI Assistance at the top of the right-hand panel."],
   ["ai assistance", "Click AI Assistance beside Inspector at the top of the right-hand panel."],
   ["export game", "Click Export Game in Studio’s top toolbar, next to Save Level."]
@@ -41,6 +41,12 @@ const behaviors = "In Generic Grid, open Player Settings > Attack > Effect behav
 function featureLocation(q, editor, context) {
   const grid = !editor || editor === "generic-grid-v1";
   const task = q.replace(/^how (?:do|can) i /, "");
+  if(grid && /^(?:add|create|make) (?:a |an |another |more )?(?:npc|npcs|enemies|enemy|player|players)$/.test(task)){
+    const [tab,kind] = /npc/.test(task) ? ["NPCs","NPC"] : /enem/.test(task) ? ["Enemies","Enemy"] : ["Players","Player"];
+    return "Open Player Settings on the top toolbar, choose "+tab+" and click + Add "+kind+".";
+  }
+  if(grid && /^(?:(?:where is|set|change|adjust) (?:the )?)?gravity$/.test(task))
+    return "Open Player Settings > View and movement. Choose Side-view Jump / Flap and set Gravity (%).";
   const setup = /^(?:add|set up|enable|turn on|configure|try|preview|use) (?:an? |the )?attack(?:s| mode)?$/.test(task);
   const input = /^(?:how (?:do|can) i attack|attack controls)(?: in play)?$/.test(q) ||
     /^(?:what|which) (?:button|key|control) (?:do i (?:use|press) to attack|(?:is )?(?:for )?attacks?)(?: in play)?$/.test(q);

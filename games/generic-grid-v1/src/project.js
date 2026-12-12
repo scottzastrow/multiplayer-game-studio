@@ -1,4 +1,5 @@
-import { validateAttack } from "../../../engine/artifacts/adjunct-sdk-v1/attack.mjs";
+export { characterDefaults } from "../../../engine/artifacts/adjunct-sdk-v1/attack.mjs";
+import { validateCharacters, validateAttack } from "../../../engine/artifacts/adjunct-sdk-v1/attack.mjs";
 import { drawTilePaint, validateTilePaint } from "../../../studio/extensions/tile-paint.js";
 import { isProjectMapId } from "../../../studio/project-identity.js";
 import { HEAT_SETTINGS, validateHeatSettings } from "./heat.js";
@@ -74,7 +75,9 @@ function exact(value, keys, label) {
   }
 }
 export function validateCreation(input) {
-  exact(input, ["name", "author", "width", "height", "model"], "New game");
+  const hasView = Object.hasOwn(input ?? {}, "movementMode");
+  exact(input, ["name", "author", "width", "height", "model", ...(hasView ? ["movementMode"] : [])], "New game");
+  if (hasView && !["top-down","side-view"].includes(input.movementMode)) throw new TypeError("Choose 2D Top-Down or 2D Side View.");
   if (input.model !== MODEL) throw new TypeError("Select the supported Generic Grid v1 model.");
   for (const [key, max] of [["name", 64], ["author", 128]]) {
     if (typeof input[key] !== "string" || !input[key].trim() || input[key].trim().length > max ||
@@ -133,13 +136,16 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
   }
   const keys = ["formatVersion", "id", "name", "cellSize", "bounds", "cameraZoom", "layers", "objects",
     "playableBoundary", "playerSprites", "player2Sprites", "movementMode", "jumpsPerAirtime", "bumpOnJump", "forwardSpeed",
-    "playerLives", "player2Lives", "adjuncts", "playerAttack", "player2Attack"];
+    "playerLives", "player2Lives", "characters", "adjuncts", "playerAttack", "player2Attack"];
   const unknown = Object.keys(document).filter(key => !keys.includes(key));
   if (unknown.length || keys.some(key => !["cameraZoom", "playableBoundary", "playerSprites", "player2Sprites",
-    "movementMode", "jumpsPerAirtime", "bumpOnJump", "forwardSpeed", "playerLives", "player2Lives", "adjuncts", "playerAttack", "player2Attack"].includes(key) && !Object.hasOwn(document, key))) {
+    "movementMode", "jumpsPerAirtime", "bumpOnJump", "forwardSpeed", "playerLives", "player2Lives", "characters", "adjuncts", "playerAttack", "player2Attack"].includes(key) && !Object.hasOwn(document, key))) {
     throw new TypeError("Generic document has missing or unknown fields.");
   }
   if (document.adjuncts !== undefined) prepareAdjuncts(document.adjuncts,"generic-grid");
+  if (document.characters !== undefined) {
+    validateCharacters(document.characters, id=>Object.hasOwn(assetCatalog,id) && assetCatalog[id]?.imported);
+  }
   for (const field of ["playerLives", "player2Lives"]) {
     if (document[field] !== undefined) validatePlayerLives(document[field]);
   }
@@ -466,6 +472,19 @@ export function drawDesign(context, artwork, document, {
         alpha: object.type === "collision" ? 0.5 : 1, assetCatalog, size: object.size,
         collision: object.collision, heatField: object.heatField, tilePaint: object.tilePaint
       });
+    }
+    if (document.characters && mode!=="play" && visible.spawns!==false) {
+      const c=document.characters;
+      context.save();
+      context.textAlign="center"; context.font="bold 14px sans-serif"; context.lineWidth=3;
+      for (const [list,color] of [[c.players.slice(2),"#176fbf"],[c.npcs,"#168373"],[c.enemies,"#bd2940"]]) {
+        for (const p of list) {
+          context.fillStyle=color;context.strokeStyle="#fff";
+          context.fillRect(p.x-9,p.y-9,18,18);context.strokeRect(p.x-9,p.y-9,18,18);
+          context.strokeText(p.name,p.x,p.y-16);context.fillText(p.name,p.x,p.y-16);
+        }
+      }
+      context.restore();
     }
     if (scrollingBackground) context.restore();
   };

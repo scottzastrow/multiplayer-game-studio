@@ -78,13 +78,21 @@ export const features = {
     limit: "Damage per hit defaults to 20 once per target. Check Hit players, Pass through solids and Pass through targets. Cooldown defaults to 500 ms. Repeat while held is optional. Release (ms) cannot exceed Pose (ms) or Cooldown (ms). Heat Fields are a separate hazard. Studio Play previews one player. Test actual player hits in Engine multiplayer.",
     engine: "Assigned player and Attack GIFs become PNG animation sheets within export limits. A GIF placed directly on the map is different."
   },
+  characters: {
+    editors:grid,match:/\b(?:npc[s]?|characters?|enemies|enemy|gravity|steering|attraction|players?|run|running|follow)\b/i,
+    where:"In Generic Grid use the toolbar Player Settings. Choose Players, NPCs or Enemies. Add or duplicate a character. Choose View and movement to change the view and gravity.",
+    steps:"Players has two permanent starts and supports up to eight slots. NPCs and Enemies each allow 16. Use Place start on map or edit Start X and Y for additional characters. Choose Directional artwork and an action, then set All directions or individual directions. Expand Attack to configure effects and damage.",
+    combines:"Top-down uses Dots and Squares speed with Shift to run and steering toward aim. Side view has Jump / Flap or Free flight with left, right, up and down. Gravity ranges from 0 to 300 percent. Default enemies detect within 512 px. Attraction tunes pursuit. Start attack within controls the trigger distance.",
+    limit:"Studio previews one human with computer characters. NPCs start idle. Enemies pursue directly and can get stuck behind obstacles.",
+    engine:"Save Level and Export Game. The lobby reads the available human slots. NPCs and enemies take no seats."
+  },
   movement: {
     editors: grid, match: /\b(?:flap\w*|fly\w*|flight|jump\w*|gravity|side[ -]?(?:view|scroll\w*)|speed|move\w*|rider|gif\w*|animat\w*|lives|respawn\w*|player 2)\b/i,
-    where: "Player Settings > Movement > Side-view Jump / Flap",
+    where: "Player Settings > View and movement > Movement > Side-view Jump / Flap",
     steps: "Choose Jumps per airtime, including Unlimited for repeated flaps. Press Space in Keyboard Only or right-click the Play canvas in Keyboard + Mouse. Each press boosts once.",
     combines: "Player artwork supports Idle, Walk, Jump / Flap and Air Idle slots. Player 2 can inherit Player 1 artwork. Generic Grid Play previews one player at a time.",
     limit: "Two authored starts do not create a network session. Skyriders has separate local paired Play.",
-    engine: "Side-view and player artwork export to the matching Engine branch. Custom lives and safe respawn remain local."
+    engine: "Side-view and player artwork export to the matching Engine branch. Character profiles include lives. Safe ledge respawn remains local."
   },
   panorama: {
     editors: grid, match: /\b(?:panorama\w*|backdrop|scroll\w*|wrapp?\w*|loop\w*|background\w*)\b/i,
@@ -99,7 +107,7 @@ export const features = {
     where: "Generic Grid > Save Level > Export Game",
     steps: "Check for one active level with one active section at the origin, two distinct unobstructed starts and compatible artwork. Preserve the original draft before simplifying a project.",
     combines: "Tile Paint is supported subject to collider dimensions. Save Level and Play alone do not prove online compatibility.",
-    limit: "Engine ZIP rejects heat and health, custom lives, scrolling backgrounds and placed GIF objects. Assigned player and Attack GIF clips must fit 256 frames and a 2048 × 2048 sheet.",
+    limit: "Engine ZIP rejects heat and object health, legacy lives without profiles, scrolling backgrounds and placed GIF objects. Assigned player and Attack GIF clips must fit 256 frames and a 2048 × 2048 sheet.",
     engine: "Top-down and Side-view Jump / Flap export to an Engine with Attack and adjunct support. Skyriders is a separate project, not a way to convert a Generic Grid game."
   },
   tower: {
@@ -121,7 +129,7 @@ export const features = {
   build: {
     editors: both, match: /\b(?:section\w*|capacity|limit|expand\w*|level\w*|new game|resize map)\b/i,
     where: "New Game or Level > Add Level, Selected section > Add Section",
-    steps: "New Game starts Generic Grid. Add Level creates a separate empty stage. To grow the same level save the template, select an anchor, preview the direction and Confirm Add Section.",
+    steps: "Choose Start a new game, then 2D Top-Down or 2D Side View for Generic Grid. Open existing game lists saved games and starters. Add Level creates a separate empty stage. To grow the same level save the template, select an anchor, preview the direction and Confirm Add Section.",
     combines: "Build Capacity tracks the active section. Tower includes generated collision objects. Generic Grid counts design objects.",
     limit: "Up to 16 active sections in Studio. Add player starts to an empty level before Play.",
     engine: "Multiple sections in Generic Grid prevent Engine export."

@@ -48,7 +48,7 @@ In Play, check the player's HP while standing on it. Damage continues during con
   flying: {
     required: [/generic grid/i, /side[ -]view|jump\s*\/\s*flap/i, /local|preview|studio play/i, /unsupported|reject|cannot|can't|not (?:yet )?support|won't|block|doesn't support|not (?:currently )?export/i],
     conflicts: /rejects? side-view|side-view (?:is )?(?:unsupported|local only)|convert (?:it|this|your game) to skyriders|publish (?:it|this) (?:via|through) skyriders/i,
-    answer: `Generic Grid supports Side-view Jump / Flap in Studio Play and export to the matching Engine branch. Engine ZIP export still rejects scrolling backgrounds, heat, placed GIF objects and custom lives. Check for one level, one section, two open player starts and compatible animation sheets.`
+    answer: `Generic Grid supports Side-view Jump / Flap in Studio Play and export to the matching Engine branch. Engine ZIP export still rejects scrolling backgrounds, heat, placed GIF objects and legacy custom lives without character profiles. Check for one level, one section, two open player starts and compatible animation sheets.`
   }
 };
 

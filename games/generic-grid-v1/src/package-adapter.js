@@ -1,4 +1,4 @@
-import { attackPreset, validateGameplay } from "../../../engine/artifacts/adjunct-sdk-v1/attack.mjs";
+import { mapCharacterMedia, attackPreset, validateGameplay } from "../../../engine/artifacts/adjunct-sdk-v1/attack.mjs";
 import { tileMedia } from "../../../studio/extensions/tile-package.mjs";
 import { deflateSync, crc32 } from "node:zlib";
 import { boundaryCollisionRectangles } from "../../../studio/playable-boundaries.js";
@@ -45,7 +45,7 @@ function primitivePng(asset) {
   ]);
 }
 
-export function createGenericPackageTheme({ project, author, course, version = GENERIC_PACKAGE_VERSION, assets, assetProvenance }) {
+export function createGenericPackageTheme({ project, author, course, slots = 4, version = GENERIC_PACKAGE_VERSION, assets, assetProvenance }) {
   const revision = `${GENERIC_PACKAGE_ID}@${version}`;
   return {
     id: GENERIC_PACKAGE_ID, name: project, version, engineApiMajor: 1,
@@ -68,7 +68,7 @@ export function createGenericPackageTheme({ project, author, course, version = G
       themeRevision: { type: "string", const: revision }
     },
     settingsDefaults: {
-      maxPlayers: 4, maxSpectators: 8, initialNpcsPerPlayer: 10,
+      maxPlayers: slots, maxSpectators: 8, initialNpcsPerPlayer: 10,
       npcPopulationGrowthPercent: 20, baseNpcHealth: 100, npcHealthGrowthPercent: 10,
       respawnDelaySeconds: 5, maxLevels: 5, themeRevision: revision
     },
@@ -87,7 +87,7 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
   }
   const section = level.sections[0];
   const document = validateFloorDocument(section.document, assetCatalog);
-  if (document.playerLives !== undefined || document.player2Lives !== undefined) {
+  if (!document.characters && (document.playerLives !== undefined || document.player2Lives !== undefined)) {
     fail("Player lives and safe respawn are local Studio-only; the selected Engine export contract does not support them.");
   }
   if (document.objects.some(object => object.scrollingBackground)) {
@@ -155,19 +155,31 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
   };
   let gameplay;
   const sprites = [document.playerSprites, document.player2Sprites ?? document.playerSprites];
-  if (document.playerAttack || document.player2Attack || document.movementMode === "side-view" ||
+  if (document.characters || document.playerAttack || document.player2Attack || document.movementMode === "side-view" ||
       sprites.some(s => Object.values(s ?? {}).some(Boolean)) ||
       (document.forwardSpeed ?? 100) !== 100 || (document.bumpOnJump ?? 50) !== 50) {
     const actorMedia = assetId => assetId ? mediaFor({ assetId, id: "player" }, true) : null;
     const first = document.playerAttack ?? attackPreset();
+    const characters = document.characters && mapCharacterMedia(document.characters,actorMedia);
+    const attacks = [first, document.player2Attack ?? first];
+    if (characters) {
+      for (const [i,profile] of characters.players.entries()) {
+        if (i>=2) sprites.push({});
+        else {
+          const lives = i===0 ? document.playerLives : document.player2Lives;
+          if (lives) { profile.lives=lives.count; profile.infinite=lives.infinite; }
+        }
+      }
+    }
     gameplay = validateGameplay({
+      ...(characters ? {characters} : {}),
       movementMode: document.movementMode ?? "top-down", forwardSpeed: document.forwardSpeed ?? 100,
       jumpsPerAirtime: document.jumpsPerAirtime ?? 1, bumpOnJump: document.bumpOnJump ?? 50,
       sprites: sprites.map(s => Object.fromEntries(Object.entries(s ?? {}).map(([k,v]) => [k,actorMedia(v)]))),
-      attacks: [first, document.player2Attack ?? first].map(a => ({
+      attacks: attacks.map(a => ({
         ...a, animation: { ...a.animation, assetId:actorMedia(a.animation.assetId) },
         effect: { ...a.effect, assetId:actorMedia(a.effect.assetId) }
-      })), sheets: {}
+      })).concat(characters?.players.slice(2).map(p=>p.attack)??[]), sheets: {}
     }, id => media.has(id));
   }
   for (const object of document.objects) {
@@ -247,7 +259,16 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
     addCollision(id, rect, id);
   }
   if (spawns.length < 2) fail("Generic Grid export requires at least two player starts in its active section.");
-  for (const spawn of spawns) {
+  const cast=document.characters;
+  if (cast) {
+    const first=document.objects.find(o=>o.assetId==="generic-player");
+    spawns.sort((a,b)=>Number(b.id===first?.id)-Number(a.id===first?.id));
+    for(const [i,p] of cast.players.slice(2).entries()) {
+      spawns.push({id:"character-player-"+(i+3),kind:"player",position:{x:p.x,y:p.y},radius:8});
+    }
+  }
+  const bots=cast ? [...cast.npcs,...cast.enemies].map(p=>({id:p.name,position:p,radius:8})) : [];
+  for (const spawn of [...spawns,...bots]) {
     const blocked = collisions.some(collision => {
       const object = objects.find(candidate => candidate.id === collision.objectId);
       const { width, height } = collision.shape;
@@ -258,11 +279,11 @@ export function createGenericCampaign(snapshot, assetCatalog, importedRows = [])
     if (blocked || spawn.position.x < spawn.radius || spawn.position.y < spawn.radius ||
         spawn.position.x + spawn.radius > document.bounds.width ||
         spawn.position.y + spawn.radius > document.bounds.height) {
-      fail(`Player start ${spawn.id} is blocked or outside the playable map; move it before exporting.`);
+      fail(`Character start ${spawn.id} is blocked or outside the playable map; move it before exporting.`);
     }
   }
-  if (new Set(spawns.map(spawn => `${spawn.position.x},${spawn.position.y}`)).size !== spawns.length) {
-    fail("Generic Grid player starts must occupy distinct positions.");
+  if (new Set([...spawns,...bots].map(spawn => `${spawn.position.x},${spawn.position.y}`)).size !== spawns.length+bots.length) {
+    fail("Generic Grid player starts must occupy distinct positions. Check NPCs and enemies too.");
   }
   return {
     campaign: {

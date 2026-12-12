@@ -1,13 +1,14 @@
 {
   "repository": "scottzastrow/multiplayer-game-engine",
-  "revision": "043b3da5d26930f82483f97623bd5640075ab30a",
+  "revision": "bed8e48f0cd6da7ea63e8c681fc66f363b0a5d0c",
   "publicExport": "@multiplayer-game/theme-sdk/adjuncts",
   "sourceDirectory": "packages/theme-sdk/adjuncts",
   "files": {
     "index.mjs": "1614803d9bd13388a88ef76444858bd3529df68584890019fa16836f315644ac",
     "language.mjs": "24f4e1e7f75fd391231228ccf00feee25e26650bcf9fb0f79f38d41efdd9903c",
-    "attack.mjs": "0692adebe89d24bae6ab17324cbe0a4b331ee502909a5b14b1e2d2d196d40163",
-    "attack-browser.mjs": "6688ae067ad3dc207231f91621a7fe7a677aa2ae57b0ae9c69eead3b985ea1a5"
+    "attack.mjs": "c9c01af99b00582fed4ab34467a587d2b820b3d81cfd36b62aa0e43858181b95",
+    "attack-browser.mjs": "caa5900e18e755ae04be10465206b39c2fc3e6cb1b739132a9e0872876727f25",
+    "characters.mjs": "877fdd850048c54f0af1ae6894e5f764336649d0058c49f3e8a12aa9dd4beece"
   },
   "attackExports": [
     "@multiplayer-game/theme-sdk/attack",

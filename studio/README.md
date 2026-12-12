@@ -135,6 +135,22 @@ ledges. Keep a clear space above each rune and at least one rune on the map.
 
 ## Games and levels
 
+Studio starts at **Open existing game** or **Start a new game**. An explicit game link still opens that game. For a new project choose **2D Top-Down** or **2D Side View**. You can switch later under **Player Settings → View and movement**.
+
+## Generic Grid characters
+
+Open **Player Settings** on the root section. The Players, NPCs and Enemies tabs share health, movement, directional PNG/GIF artwork and Attack. Set an action in **Directional artwork** and choose a fallback for all directions or assign one file per facing. Direction assignments take priority. No art is required to test.
+
+- **Players** starts with two editable profiles. Add or duplicate up to eight. Choose the human to preview. The first two starts stay on the canvas. For additional characters click **Place start on map** or edit Start X and Start Y in pixels from the top left. Use distinct, walkable positions.
+- **NPCs** can stand guard, patrol or follow the nearest player. They can pursue enemies with Dots and Squares or Chase and run. Follow is passive.
+- **Enemies** use Dots and Squares attraction by default. They move at 67.5 pixels per second and detect players within 512 pixels. Closer players are more likely to trigger pursuit. Detection, attraction, speed, attack distance, damage, cooldown, points and respawn can all change. Computer characters steer directly and can get stuck behind scenery. Each computer tab allows 16 characters. Players and NPCs share a team when computer characters are present.
+
+Top-down players move north, south, east or west at 180 pixels per second. Hold Shift to run. Steering blends motion toward active aim by 40 percent. In side view use left and right plus Jump / Flap, or select Free flight for four-way movement including up and down. Set level gravity from 0 to 300 percent. The default 100 percent keeps the existing pull. Zero permits weightless movement.
+
+Save Level keeps profiles and placements. Play tests one human slot alongside computer characters. Export Game includes character profiles, attacks and credited animation sheets in the single-section Generic Grid ZIP. Engine sets the lobby limit from the human roster. NPCs and enemies use no seats. The host may reduce the limit. Test networking in Engine. Existing games retain their legacy movement until you edit a profile or gravity.
+
+## Creating a project
+
 **New Game** creates an independent **Generic Grid v1** project with a name,
 author/credits, one 2048 x 2048 section and two safe player starts. It does
 not copy Astraeum or add combat. Names/credits must be nonblank; normalized
@@ -394,9 +410,7 @@ Infinite players keep respawning and the lives display shows **∞**.
 At zero finite lives, the player stays defeated and cannot move/flap; the HUD
 says **Game over**. Stop and start **Play** to restore the configured lives.
 
-This is local Generic Grid behavior, shared by single-section and connected
-Play, not an Astraeum change or server multiplayer contract. Engine ZIP export
-explicitly refuses authored lives settings.
+Safe ledge selection is local to Studio. Engine uses authored starts for respawning. New character profiles include lives in export. For old games with custom lives, edit a profile in Player Settings and save to include profiles first.
 
 ## Scrolling backgrounds
 
@@ -620,7 +634,7 @@ in Player Settings on the level root, then Save. Existing levels stay
 does not flap, and the canvas context menu is suppressed.
 Mode changes take effect immediately in Play and clear held controls.
 Each accepted press adds one upward boost. Holding does not repeat; Up/Down
-does not fly in side-view mode. Gravity continues between presses.
+controls flight when you select Free flight. Gravity continues between presses.
 **Jumps per airtime** offers One (default), Fixed number (2-100), or Unlimited.
 Landing on Solid blocks, Collision boxes or the bottom playable boundary
 resets the budget; hitting a ceiling does not. These are solid platforms,

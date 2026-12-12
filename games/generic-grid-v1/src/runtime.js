@@ -51,7 +51,9 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
   const map = validateMapDefinition(createFloorMap(design, assetCatalog));
   const start = design.objects.find(object =>
     object.assetId === (playerIndex === 1 ? "generic-player-2" : "generic-player"));
-  const mapSpawn = map.spawns.find(spawn => spawn.id === start?.id);
+  const profile=design.characters?.players[playerIndex];
+  const mapSpawn = profile && playerIndex>=2 ? {position:{x:profile.x,y:profile.y},radius:8}
+    : map.spawns.find(spawn => spawn.id === start?.id);
   if (!mapSpawn) throw new Error(`Player ${playerIndex + 1} start is missing. Add its player start before Play.`);
   return {
     map, settings: { moveDistance: 4 }, seed: 1,
@@ -64,7 +66,7 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
         const scrolling = createScrollingBackground([{ document: design }], assetCatalog, artwork, playerIndex);
         const heat = createGenericHeat([{ document: design }], assetCatalog, artwork, scrolling);
         const entities = scrolling?.entities ?? context.entities;
-        const attacks = attackPreview(design, playerIndex, context, scrolling, exactCollisions);
+        const attacks = attackPreview(design, playerIndex, context, scrolling, exactCollisions, artwork?.attackSheets);
         const inputs = new Map();
         const presses = new Map();
         const moveCircle = scrolling?.moveCircle ?? createCircleMover((position, delta, radius) =>
@@ -89,14 +91,15 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
               id: `player:${player.accountId}`, typeId: "generic-player", radius: 8,
               position: spawn.position,
               state: { accountId: player.accountId, facing: "west", moving: false,
-                ...lives.initialState(start.health?.maxHp ?? 100) }
+                ...lives.initialState(profile?.hp ?? start.health?.maxHp ?? 100) }
             }));
           },
           validateInput: input => (design.movementMode === "side-view" && input?.type === "flap" &&
             (input.duringWingbeat === undefined || typeof input.duringWingbeat === "boolean")) ||
             (input?.type === "move" && [input.x, input.y].every(value => Number.isFinite(value) && Math.abs(value) <= 1)),
           applyInput(accountId, input) {
-            if (entities.get(`player:${accountId}`)?.state.gameOver) return;
+            const state=entities.get(`player:${accountId}`)?.state;
+            if (state?.gameOver || state?.respawning) return;
             if (input.type === "flap") {
               const player = entities.get(`player:${accountId}`);
               if (player && canFlap(player, tick, input.duringWingbeat)) {
@@ -113,10 +116,17 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
             if (completed) return;
             tick = nextTick;
             for (const player of entities.values()) {
-              if (player.state.gameOver) continue;
+              if (player.state.gameOver || player.state.respawning) continue;
               const account = player.state.accountId;
               let input = inputs.get(account) ?? (attacks || design.movementMode === "side-view" ? { x: 0, y: 0 } : null);
               if (!input) continue;
+              if (attacks?.advance) {
+                const next=attacks.advance(tick,dt,player,input,!!presses.get(account),moveCircle);
+                presses.delete(account);
+                scores.set(account,scores.get(account)+next.points);
+                entities.update(player.id,current=>({...current,position:next.position,state:{...current.state,...next.state}}));
+                continue;
+              }
               if (attacks?.begin(tick, dt, player, input)) {
                 input = { x: 0, y: 0 };
                 presses.delete(account);
@@ -141,7 +151,7 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
             }
             scrolling?.step(dt);
             heat?.step(dt, entities);
-            attacks?.finish(entities.get("player:player"));
+            attacks?.finish?.(entities.get("player:player"));
             lives.step(entities, tick, player => { presses.delete(player.state.accountId); attacks?.reset(); });
             adjuncts?.step({tick,attackEvents:attacks?.events,ticksPerSecond:Math.round(1/dt),levelId:design.id,
               players:entities.values().map(p=>({id:p.state.accountId,...p.position,points:scores.get(p.state.accountId)})),
@@ -149,10 +159,10 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
               finish() { completed=true; context.requestCompletion({kind:"match",reason:"adjunct-complete"}); }
             });
           },
-          snapshot() { return { tick, ...(attacks ? {attack:attacks.view} : {}), ...(adjuncts ? {scores:Object.fromEntries(scores),completed} : {}), ...(heat ? { heat: heat.snapshot() } : {}),
+          snapshot() { return { tick, ...(attacks ? {attack:attacks.view} : {}), ...(adjuncts || profile ? {scores:Object.fromEntries(scores),completed} : {}), ...(heat ? { heat: heat.snapshot() } : {}),
             ...(scrolling ? { scrollingBackground: scrolling.snapshot() } : {}), players: entities.values().map(player =>
             ({ position: player.position, state: player.state })) }; },
-          results() { return { tick, ...(adjuncts ? {scores:Object.fromEntries(scores),completed} : {}) }; },
+          results() { return { tick, ...(adjuncts || profile ? {scores:Object.fromEntries(scores),completed} : {}) }; },
           dispose() { inputs.clear(); presses.clear(); }
         };
       }
@@ -261,7 +271,7 @@ export function genericSkin(design, assetCatalog = ASSET_CATALOG, artwork = null
       const scrolling = createScrollingBackground([{ document: design }], assetCatalog, artwork, playerIndex);
       const heatScene = createGenericHeat([{ document: design }], assetCatalog, artwork, scrolling);
       const heatHud = mountHeatHud(slot);
-      const scoreHud = design.adjuncts?.length ? document.createElement("output") : null;
+      const scoreHud = design.adjuncts?.length || design.characters?.enemies?.length ? document.createElement("output") : null;
       if (scoreHud) { scoreHud.className="creator-score"; slot.append(scoreHud); }
       let controlMode = preferredControlMode;
       const keys = new Set();
@@ -333,6 +343,7 @@ export function genericSkin(design, assetCatalog = ASSET_CATALOG, artwork = null
           canvas.dataset.importedAssetIds = JSON.stringify(design.objects
             .filter(object => assetCatalog[object.assetId].imported).map(object => object.assetId));
           for (const activePlayer of snapshot.players) {
+            if(activePlayer.state.respawning) continue;
             if (attack) attack.draw(context, playerRenderer, activePlayer, {x:cameraX, y:cameraY}, zoom, snapshot);
             else playerRenderer.draw(context, activePlayer, { x: cameraX, y: cameraY }, zoom, snapshot.tick);
           }

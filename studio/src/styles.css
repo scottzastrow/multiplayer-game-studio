@@ -453,3 +453,62 @@ body.is-playing .toolbar { justify-content: flex-start; }
   #attack-settings .attack-time { gap: 4px; }
   #attack-settings .attack-time button { padding: 5px 7px; }
 }
+
+/* Game chooser */
+#start-screen {
+  width: min(650px, 94vw); color: #f5f7fc; background: #222732;
+  border: 1px solid #46556b; border-radius: 16px; padding: clamp(18px,4vw,40px);
+  box-shadow: 0 28px 90px #05091580;
+}
+#start-screen::backdrop {
+  background: linear-gradient(120deg,#111a28de,#141821ee),
+    repeating-linear-gradient(0deg,#647892 0 1px,transparent 1px 32px),
+    repeating-linear-gradient(90deg,#647892 0 1px,#17202e 1px 32px);
+}
+.start-brand,.start-links { display:flex;align-items:center;gap:10px;font-weight:600; }
+#start-title {font-size:clamp(23px,4vw,32px);margin:24px 0 18px;letter-spacing:-.03em}
+.start-options,#new-view {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.start-options button, #new-view label {
+  display:grid; gap:8px; padding:18px; text-align:left; white-space:normal; height:auto;
+  background:#2b3341;border:1px solid #4f6078;border-radius:10px;color:#f2f7ff;cursor:pointer;
+}
+.start-options strong {font-size:17px}
+.start-options svg {width:32px; margin:0 0 12px; stroke:#73beff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.start-options button:last-child svg {stroke:#68dfbe}
+#new-view {border:none; padding:0; margin:0 0 12px; min-inline-size:0}
+#new-view legend {padding:0 0 8px}
+#new-view label {grid-template-columns:auto 1fr;padding:12px;align-items:center}
+#new-view input {margin:0;width:16px;height:16px;accent-color:#65b6ff}
+#new-view small {grid-column:1/-1}
+#new-view label:has(input:checked),.start-options button:hover,.start-options button:focus-visible {border-color:#7dbffd;background:#293f56}
+#new-view small,.start-options small {font-size:13px;color:#bfcde1;line-height:1.45}
+.start-links {margin-top:22px;justify-content:space-between}
+.start-links a,.start-links button {color:#a7d7ff;font-size:14px;background:none;border:0;text-decoration:none;padding:0;cursor:pointer}
+.start-links :hover {text-decoration:underline}
+#start-error {color:#ffc5c5}
+#start-error:empty {display:none}
+@media(max-width:530px) {.start-options,#new-view {grid-template-columns:1fr}.start-options svg{margin:0}}
+
+#player-settings-dialog:has(#generic-player-sprites:not([hidden])) { width:min(580px,95vw); max-height:90dvh; overflow:auto; }
+#generic-player-sprites { border:1px solid #475362; margin:12px 0; border-radius:8px; padding:12px; }
+#generic-player-sprites [hidden] {display:none!important}
+#character-tabs,.actor-buttons {display:flex;gap:6px;margin:8px 0 12px}
+#character-tabs button,.actor-buttons button {flex:1;background:#323b47;color:#d3deed;border:1px solid #536275;border-radius:5px;min-width:0;padding:8px 4px;cursor:pointer;font-size:14px}
+#character-tabs button[aria-pressed=true],#character-add {background:#23587d;border-color:#6ba3cb;color:white}
+#character-remove {color:#ffb8ac}
+.actor-buttons button:disabled {opacity:.5;cursor:default}
+#generic-player-sprites details:not(#attack-settings) {background:#222831;border:1px solid #47505b;border-radius:6px;padding:10px;margin:10px 0}
+#generic-player-sprites summary {font-weight:600;cursor:pointer}
+#generic-player-sprites details[open] summary {margin-bottom:12px}
+#generic-player-sprites :is(select,input[type=text],input[type=number]) {background:#191e26;border:1px solid #536175;border-radius:4px;color:#f0f5fd;font-size:14px;width:100%;padding:7px;min-width:0;margin:4px 0 6px}
+#generic-player-sprites :is(p,label) {font-size:13px;line-height:1.42}
+#generic-player-sprites p {color:#c0cedd}
+.actor-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.actor-grid label {min-width:0}
+#world-movement input[type=range] {width:100%}
+@media(max-width:460px){.actor-grid{grid-template-columns:1fr}.actor-buttons{flex-wrap:wrap}.actor-buttons button{min-width:100px}}
+
+#map-canvas.placing-character {cursor:crosshair!important}
+#character-place {width:100%; margin-top:6px}
+#character-error {color:#ffa3a3!important}
+#character-error:empty {display:none}
