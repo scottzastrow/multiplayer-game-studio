@@ -34,6 +34,7 @@
     "studio:assets:test": "node studio/scripts/assets-test.mjs",
     "studio:gif-assets:test": "node studio/scripts/gif-assets-test.mjs",
     "studio:gif-assets:smoke": "node studio/scripts/gif-assets-smoke.mjs",
+    "studio:attack:test": "node studio/scripts/attack-test.mjs",
     "studio:side-view:test": "node studio/scripts/side-view-test.mjs",
     "studio:heat:test": "node studio/scripts/heat-field-test.mjs",
     "studio:player-lives:test": "node studio/scripts/player-lives-test.mjs",

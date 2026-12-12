@@ -1,3 +1,4 @@
+import { convertAttackGif } from "./extensions/attack-sheet.mjs";
 import { createAssistance } from "./extensions/assistance.mjs";
 import { distributeHostedArtwork } from "./hosted-starter-artwork.mjs";
 import { loadStarter } from "./ostrich-starter.mjs";
@@ -526,8 +527,9 @@ function openWorkspace(databasePath, gamesDirectory) {
       realDirectory(assetsDirectory, "Project assets directory");
       const importDirectory = resolve(assetsDirectory, row.import_id);
       realDirectory(importDirectory, `Imported artwork directory ${row.import_id}`);
-      file = resolve(importDirectory, `${row.asset_id}.png`);
-      if (relative(assetsDirectory, file).startsWith("..") || relative(importDirectory, file) !== `${row.asset_id}.png`) {
+      const filename = `${row.asset_id}.${descriptor.animationGif ? "gif" : "png"}`;
+      file = resolve(importDirectory, filename);
+      if (relative(assetsDirectory, file).startsWith("..") || relative(importDirectory, file) !== filename) {
         throw new TypeError(`Imported artwork path escaped its saved project: ${row.asset_id}.`);
       }
       expectedHash = row.sha256;
@@ -660,7 +662,9 @@ function openWorkspace(databasePath, gamesDirectory) {
       if (mediaSources.size + 2 > MAX_THEME_ARCHIVE_ENTRIES) throw new RangeError("Game package exceeds the ZIP entry limit.");
       let mediaBytes = 0;
       for (const descriptor of mediaSources.values()) {
-        const bytes = verifiedPackageMedia(projectId, descriptor, importedById);
+        const source = verifiedPackageMedia(projectId, descriptor, importedById);
+        const bytes = descriptor.animationGif
+          ? convertAttackGif(source, descriptor.mediaId, campaign.settings.gameplay) : source;
         mediaBytes += bytes.length;
         if (mediaBytes > MAX_THEME_EXTRACTED_BYTES) throw new RangeError("Game package artwork exceeds the extracted size limit.");
         const path = `art/${descriptor.mediaId}.png`;

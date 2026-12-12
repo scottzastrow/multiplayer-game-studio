@@ -1,3 +1,5 @@
+import { syncAttackEditor } from "./attack-editor.js";
+import { prepareAttackArtwork, attackFor } from "../extensions/attack-play.js";
 import { prepareAdjuncts } from "../../engine/artifacts/adjunct-sdk-v1/index.mjs";
 import { editorContext } from "../extensions/assistance-context.js";
 import { mountLogout } from "./logout.js";
@@ -323,7 +325,8 @@ function updatePlayerSettings() {
   $("#player-mode-summary").textContent = selected.label;
   $("#player-control-mode").value = state.playerControlMode;
   $("#player-control-bindings").textContent = state.model === generic.MODEL
-    ? `WASD / Arrow keys: Move.${rootSection()?.document.movementMode === "side-view"
+    ? `WASD / Arrow keys: Move.${attackFor(rootSection()?.document, state.artworkPlayerIndex)?.enabled
+      ? " F / left click / RT: Attack." : ""}${rootSection()?.document.movementMode === "side-view"
       ? state.playerControlMode === "keyboard-only" ? " Space: Jump / Flap; in-cycle presses add lift without restarting the wings."
         : state.playerControlMode === "keyboard-mouse" ? " Right-click: Jump / Flap; in-cycle presses add lift without restarting the wings."
           : " Jump / Flap requires Keyboard Only or Keyboard + Mouse."
@@ -358,6 +361,15 @@ function updatePlayerSettings() {
   const sprites = player2 ? rootSection()?.document.player2Sprites ?? rootSection()?.document.playerSprites
     : rootSection()?.document.playerSprites;
   const root = rootSection()?.document;
+  if (genericSettings && root) syncAttackEditor($("#attack-settings"), root, state.artworkPlayerIndex,
+    state.importedAssets, state.artwork, $("#player-sprite-inherit").disabled, (field, value) => {
+      if (isPlaying() || state.saving || state.switching || activeSection()?.mapId !== state.identity?.mapId) return;
+      const next = { ...state.document };
+      if (value) next[field] = value;
+      else delete next[field];
+      commitDocument(next);
+      setStatus("Attack updated. Save Level to keep your settings.");
+    });
   const lives = generic.playerLivesSettings(root, state.artworkPlayerIndex);
   $("#player-starting-lives").value = String(lives.count);
   $("#player-infinite-lives").checked = lives.infinite;
@@ -4035,6 +4047,8 @@ async function play() {
     });
     if (state.model === generic.MODEL) {
       playArtwork = await prepareHeatArtwork(playSections, ASSET_CATALOG, state.artwork);
+      playArtwork = await prepareAttackArtwork(attackFor(rootSection()?.document ?? state.document, state.artworkPlayerIndex),
+        playArtwork, state.importedAssets);
     }
     if (play.run !== preparation) return;
     if (usesConnectedPreview() && playSections.some(s=>s.document.adjuncts?.length)) {

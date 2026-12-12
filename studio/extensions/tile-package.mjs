@@ -103,6 +103,10 @@ export function renderTileMedia({ width, height, parts }, readVerified) {
       part.pixels.copy(raster, y * stride + 1 + x * 4, start, start + w * 4);
     }
   });
+  return rgbaPng(width, height, raster);
+}
+
+export function rgbaPng(width, height, raster) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width);
   header.writeUInt32BE(height, 4);

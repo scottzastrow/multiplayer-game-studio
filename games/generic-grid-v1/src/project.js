@@ -1,3 +1,4 @@
+import { validateAttack } from "../../../engine/artifacts/adjunct-sdk-v1/attack.mjs";
 import { drawTilePaint, validateTilePaint } from "../../../studio/extensions/tile-paint.js";
 import { isProjectMapId } from "../../../studio/project-identity.js";
 import { HEAT_SETTINGS, validateHeatSettings } from "./heat.js";
@@ -132,15 +133,23 @@ export function validateFloorDocument(document, assetCatalog = ASSET_CATALOG) {
   }
   const keys = ["formatVersion", "id", "name", "cellSize", "bounds", "cameraZoom", "layers", "objects",
     "playableBoundary", "playerSprites", "player2Sprites", "movementMode", "jumpsPerAirtime", "bumpOnJump", "forwardSpeed",
-    "playerLives", "player2Lives", "adjuncts"];
+    "playerLives", "player2Lives", "adjuncts", "playerAttack", "player2Attack"];
   const unknown = Object.keys(document).filter(key => !keys.includes(key));
   if (unknown.length || keys.some(key => !["cameraZoom", "playableBoundary", "playerSprites", "player2Sprites",
-    "movementMode", "jumpsPerAirtime", "bumpOnJump", "forwardSpeed", "playerLives", "player2Lives", "adjuncts"].includes(key) && !Object.hasOwn(document, key))) {
+    "movementMode", "jumpsPerAirtime", "bumpOnJump", "forwardSpeed", "playerLives", "player2Lives", "adjuncts", "playerAttack", "player2Attack"].includes(key) && !Object.hasOwn(document, key))) {
     throw new TypeError("Generic document has missing or unknown fields.");
   }
   if (document.adjuncts !== undefined) prepareAdjuncts(document.adjuncts,"generic-grid");
   for (const field of ["playerLives", "player2Lives"]) {
     if (document[field] !== undefined) validatePlayerLives(document[field]);
+  }
+  for (const field of ["playerAttack", "player2Attack"]) {
+    if (document[field] !== undefined) validateAttack(document[field], (id,role) => {
+      const asset = assetCatalog[id];
+      return asset?.imported && (asset.importedInfo.format === "gif"
+        ? role === "effect" || asset.importedInfo.category === "character"
+        : (asset.importedInfo.format ?? "png") === "png");
+    });
   }
   for (const field of ["playerSprites", "player2Sprites"]) {
     if (document[field] === undefined || (field === "player2Sprites" && document[field] === null)) continue;

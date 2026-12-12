@@ -62,13 +62,21 @@ export const features = {
     limit: "Hidden and locked layers block placement. Use Select for individual edits.",
     engine: "Placed objects count toward capacity. Export depends on their types."
   },
+  attack: {
+    editors: grid, match: /\b(?:attack\w*|combat|projectiles?|hitboxes?|fireballs?)\b/i,
+    where: "Generic Grid > Player Settings > Attack > Enable Attack",
+    steps: "Choose the player and Stationary, Expanding or Traveling. Choose a player PNG or character GIF and an optional PNG/GIF effect. Press Preview, adjust the handles or fields, then Save Level.",
+    combines: "Use F, left click to aim and attack, or controller RT in Play. Works in top-down and side-view, including while jumping. Player 2 inherits unless Use Player 1 attack is cleared.",
+    limit: "One preview player. Generic Grid supplies player targets in multiplayer. Heat and collider settings are separate.",
+    engine: "Requires the matching Attack branch of Engine to host. Assigned GIFs export as animation sheets."
+  },
   movement: {
     editors: grid, match: /\b(?:flap\w*|fly\w*|flight|jump\w*|gravity|side[ -]?(?:view|scroll\w*)|speed|move\w*|rider|gif\w*|animat\w*|lives|respawn\w*|player 2)\b/i,
     where: "Player Settings > Movement > Side-view Jump / Flap",
     steps: "Choose Jumps per airtime, including Unlimited for repeated flaps. Press Space in Keyboard Only or right-click the Play canvas in Keyboard + Mouse. Each press boosts once.",
     combines: "Player artwork supports Idle, Walk, Jump / Flap and Air Idle slots. Player 2 can inherit Player 1 artwork. Generic Grid Play previews one player at a time.",
     limit: "Two authored starts do not create a network session. Skyriders has separate local paired Play.",
-    engine: "Side-view, custom player artwork, lives and respawn settings are local only."
+    engine: "Side-view and player artwork export to the matching Engine branch. Custom lives and safe respawn remain local."
   },
   panorama: {
     editors: grid, match: /\b(?:panorama\w*|backdrop|scroll\w*|wrapp?\w*|loop\w*|background\w*)\b/i,
@@ -81,10 +89,10 @@ export const features = {
   export: {
     editors: grid, match: /\b(?:export\w*|engine|publish\w*|online|multiplayer|zip|network\w*|upload\w*|hosting)\b/i,
     where: "Generic Grid > Save Level > Export Game",
-    steps: "Check for one active level with one active section at the origin, two distinct unobstructed starts, top-down movement and compatible PNGs. Preserve the original draft before simplifying a project.",
+    steps: "Check for one active level with one active section at the origin, two distinct unobstructed starts and compatible artwork. Preserve the original draft before simplifying a project.",
     combines: "Tile Paint is supported subject to collider dimensions. Save Level and Play alone do not prove online compatibility.",
-    limit: "Engine ZIP rejects side-view movement, heat and health, custom lives, scrolling backgrounds, placed GIFs, player sprite assignments and nondefault Forward Speed or Bump on Jump.",
-    engine: "Use the supported top-down subset for an Engine ZIP. Skyriders is a separate project, not a way to convert a Generic Grid game."
+    limit: "Engine ZIP rejects heat and health, custom lives, scrolling backgrounds and placed GIF objects. Assigned player and Attack GIF clips must fit 256 frames and a 2048 × 2048 sheet.",
+    engine: "Top-down and Side-view Jump / Flap export to the matching Engine branch. Skyriders is a separate project, not a way to convert a Generic Grid game."
   },
   tower: {
     editors: ["astraeum-floor-v2"], match: /\b(?:astraeum|tower|aries|exit\w*|rune\w*|slime\w*|chest\w*|stair\w*|campaign|export\w*|publish\w*)\b/i,

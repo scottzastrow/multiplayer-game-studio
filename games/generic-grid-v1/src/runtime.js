@@ -1,3 +1,4 @@
+import { attackPlayer, attackPreview } from "../../../studio/extensions/attack-play.js";
 import { prepareAdjuncts, createAdjunctSession } from "../../../engine/artifacts/adjunct-sdk-v1/index.mjs";
 import { adjunctResources } from "./project.js";
 import { validateMapDefinition } from "@multiplayer-game/theme-sdk";
@@ -63,6 +64,7 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
         const scrolling = createScrollingBackground([{ document: design }], assetCatalog, artwork, playerIndex);
         const heat = createGenericHeat([{ document: design }], assetCatalog, artwork, scrolling);
         const entities = scrolling?.entities ?? context.entities;
+        const attacks = attackPreview(design, playerIndex, context, scrolling, exactCollisions);
         const inputs = new Map();
         const presses = new Map();
         const moveCircle = scrolling?.moveCircle ?? createCircleMover((position, delta, radius) =>
@@ -101,7 +103,10 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
                 presses.set(accountId, { duringWingbeat: input.duringWingbeat ?? false });
               }
             }
-            else inputs.set(accountId, { x: input.x, y: input.y });
+            else {
+              attacks?.input(input);
+              inputs.set(accountId, { x: input.x, y: input.y });
+            }
           },
           setPlayerPresence() {},
           step(dt, nextTick) {
@@ -110,8 +115,12 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
             for (const player of entities.values()) {
               if (player.state.gameOver) continue;
               const account = player.state.accountId;
-              const input = inputs.get(account) ?? (design.movementMode === "side-view" ? { x: 0, y: 0 } : null);
+              let input = inputs.get(account) ?? (attacks || design.movementMode === "side-view" ? { x: 0, y: 0 } : null);
               if (!input) continue;
+              if (attacks?.begin(tick, dt, player, input)) {
+                input = { x: 0, y: 0 };
+                presses.delete(account);
+              }
               if (design.movementMode === "side-view") {
                 const press = presses.get(account);
                 const next = stepSideView(player, input, press ? 1 : 0, design, tick,
@@ -132,14 +141,15 @@ export function genericPreview(design, assetCatalog = ASSET_CATALOG, playerIndex
             }
             scrolling?.step(dt);
             heat?.step(dt, entities);
-            lives.step(entities, tick, player => presses.delete(player.state.accountId));
-            adjuncts?.step({tick,ticksPerSecond:Math.round(1/dt),levelId:design.id,
+            attacks?.finish(entities.get("player:player"));
+            lives.step(entities, tick, player => { presses.delete(player.state.accountId); attacks?.reset(); });
+            adjuncts?.step({tick,attackEvents:attacks?.events,ticksPerSecond:Math.round(1/dt),levelId:design.id,
               players:entities.values().map(p=>({id:p.state.accountId,...p.position,points:scores.get(p.state.accountId)})),
               addScore(id,n) { scores.set(id,scores.get(id)+n); },
               finish() { completed=true; context.requestCompletion({kind:"match",reason:"adjunct-complete"}); }
             });
           },
-          snapshot() { return { tick, ...(adjuncts ? {scores:Object.fromEntries(scores),completed} : {}), ...(heat ? { heat: heat.snapshot() } : {}),
+          snapshot() { return { tick, ...(attacks ? {attack:attacks.view} : {}), ...(adjuncts ? {scores:Object.fromEntries(scores),completed} : {}), ...(heat ? { heat: heat.snapshot() } : {}),
             ...(scrolling ? { scrollingBackground: scrolling.snapshot() } : {}), players: entities.values().map(player =>
             ({ position: player.position, state: player.state })) }; },
           results() { return { tick, ...(adjuncts ? {scores:Object.fromEntries(scores),completed} : {}) }; },
@@ -255,12 +265,13 @@ export function genericSkin(design, assetCatalog = ASSET_CATALOG, artwork = null
       if (scoreHud) { scoreHud.className="creator-score"; slot.append(scoreHud); }
       let controlMode = preferredControlMode;
       const keys = new Set();
-      const dispatchMovement = () => host.dispatchInput(heldMovement(keys));
+      const dispatchMovement = () => host.dispatchInput({ ...heldMovement(keys), ...attack?.intent() });
       const dispatchFlap = input => {
         dispatchMovement();
         host.dispatchInput({ ...input, duringWingbeat: playerRenderer.flapping });
       };
       const listeners = new AbortController();
+      const attack = attackPlayer(canvas, listeners.signal, design, playerIndex, artwork);
       const neutral = () => { keys.clear(); host.dispatchInput({ type: "move", x: 0, y: 0 }); };
       window.addEventListener("studio:player-settings-mode-change", event => {
         if (!["keyboard-only", "keyboard-mouse", "game-controller"].includes(event.detail?.mode)) return;
@@ -322,7 +333,8 @@ export function genericSkin(design, assetCatalog = ASSET_CATALOG, artwork = null
           canvas.dataset.importedAssetIds = JSON.stringify(design.objects
             .filter(object => assetCatalog[object.assetId].imported).map(object => object.assetId));
           for (const activePlayer of snapshot.players) {
-            playerRenderer.draw(context, activePlayer, { x: cameraX, y: cameraY }, zoom, snapshot.tick);
+            if (attack) attack.draw(context, playerRenderer, activePlayer, {x:cameraX, y:cameraY}, zoom, snapshot);
+            else playerRenderer.draw(context, activePlayer, { x: cameraX, y: cameraY }, zoom, snapshot.tick);
           }
           if (snapshot.heat) {
             if (scrolling) scrolling.drawCopies(context, () => heatScene.drawHealth(context, snapshot.heat));

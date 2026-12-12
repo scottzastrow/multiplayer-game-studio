@@ -425,3 +425,31 @@ body.is-playing .toolbar { justify-content: flex-start; }
 #starter-artwork-list { max-height: 45vh; overflow: auto; margin-block: 8px; }
 #starter-artwork-list label { display: flex; align-items: center; gap: 8px; padding: 5px; overflow-wrap: anywhere; }
 #starter-artwork-list small { display: block; color: #b8c2d3; }
+
+#attack-settings { margin: 10px 0; border: 1px solid #526070; border-radius: 6px; padding: 10px; min-width: 0; }
+#attack-settings summary { color: #eef5ff; cursor: pointer; font-weight: 600; }
+#attack-settings summary span { float: right; font-weight: 400; color: #95c9f6; text-transform: capitalize; }
+#attack-settings fieldset { margin: 12px 0 0; min-width: 0; border: none; padding: 0; }
+#attack-settings p { color: #b3c1d0; margin: 8px 0; font-size: 12px; line-height: 1.45; }
+#attack-settings p[role=alert] { color: #ffb6ae; }
+#attack-settings p:empty { display: none; }
+#attack-settings canvas { display: block; width: 100%; touch-action: none; border-radius: 4px; cursor: crosshair; margin: 8px 0; }
+#attack-settings .attack-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin-top: 10px; font-size: 13px; }
+#attack-settings input[type=number], #attack-settings select { display: block; width: 100%; min-width: 0; margin-top: 4px; }
+#attack-settings .attack-time { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+#attack-settings .attack-time input { flex: 1; min-width: 0; }
+#attack-settings output { min-width: 58px; text-align: right; }
+#attack-settings button { padding: 5px 10px; background: #365d7e; border: 1px solid #708fb0; border-radius: 4px; color: white; cursor: pointer; }
+#attack-settings select, #attack-settings input[type=number] { padding: 6px 8px; color: #e7eaf0; border: 1px solid #59616e; border-radius: 4px; background: #21242a; }
+#attack-settings input:disabled, #attack-settings select:disabled { opacity: .6; }
+#attack-settings input[type=checkbox], #attack-settings input[type=range] { accent-color: #60afe9; }
+#attack-settings [hidden] { display: none; }
+#attack-settings summary:focus-visible, #attack-settings :is(input, select, button):focus-visible { outline: 2px solid #72b3e2; outline-offset: 2px; }
+#generic-player-sprites { min-inline-size: 0; }
+#generic-player-sprites select, #generic-player-sprites input { max-width: 100%; }
+#attack-settings .attack-time input { width: 0; }
+@media (max-width: 450px) {
+  #player-settings-dialog { padding: 10px; width: 96vw; }
+  #attack-settings .attack-time { gap: 4px; }
+  #attack-settings .attack-time button { padding: 5px 7px; }
+}

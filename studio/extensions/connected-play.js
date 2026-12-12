@@ -1,3 +1,4 @@
+import { attackPlayer, attackPreview } from "./attack-play.js";
 import {
   MAP_CELL_SIZE,
   qualifyConnectedMapReference,
@@ -148,6 +149,7 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
         const scrolling = createScrollingBackground(sections, assetCatalog, artwork, playerIndex);
         const heat = createGenericHeat(sections, assetCatalog, artwork, scrolling);
         const entities = scrolling?.entities ?? context.entities;
+        const attacks = attackPreview(root.document, playerIndex, context, scrolling, blockers);
         let input = { x: 0, y: 0 };
         let press = null;
         let tick = 0;
@@ -186,7 +188,7 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
                 press = { duringWingbeat: value.duringWingbeat ?? false };
               }
             }
-            else input = { x: value.x, y: value.y };
+            else { attacks?.input(value); input = { x: value.x, y: value.y }; }
           },
           step(dt, nextTick) {
             tick = nextTick;
@@ -195,22 +197,26 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
               scrolling?.step(dt);
               heat?.step(dt, entities);
               return;
-            } else if (root.document.movementMode === "side-view") {
-              const next = stepSideView(player, input, press ? 1 : 0, root.document, tick,
+            }
+            const locked = attacks?.begin(tick, dt, player, input);
+            const movement = locked ? { x:0, y:0 } : input;
+            if (root.document.movementMode === "side-view") {
+              const next = stepSideView(player, movement, press && !locked ? 1 : 0, root.document, tick,
                 moveCircle, flapTicks,
                 press?.duringWingbeat);
               press = null;
               entities.update(player.id, current => ({ ...current, ...next }));
               scrolling?.step(dt);
               heat?.step(dt, entities);
-              lives.step(entities, tick, () => { press = null; });
+              attacks?.finish(entities.get("player"));
+              lives.step(entities, tick, () => { press = null; attacks?.reset(); });
               return;
             }
-            const scale = settings.moveDistance / Math.max(1, Math.hypot(input.x, input.y));
+            const scale = settings.moveDistance / Math.max(1, Math.hypot(movement.x, movement.y));
             let position = player.position;
             for (const axis of ["x", "y"]) {
               const candidate = moveCircle(position,
-                { x: 0, y: 0, [axis]: input[axis] * scale }, player.radius);
+                { x: 0, y: 0, [axis]: movement[axis] * scale }, player.radius);
               if (!blockedByObject(candidate, player.radius)) position = candidate;
             }
             const facing = input.x ? input.x > 0 ? "east" : "west" : player.state.facing;
@@ -221,9 +227,10 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
             entities.update(player.id, current => ({ ...current, ...next }));
             scrolling?.step(dt);
             heat?.step(dt, entities);
-            lives.step(entities, tick, () => { press = null; });
+            attacks?.finish(entities.get("player"));
+            lives.step(entities, tick, () => { press = null; attacks?.reset(); });
           },
-          snapshot() { return { tick, player: entities.get("player"),
+          snapshot() { return { tick, player: entities.get("player"), ...(attacks ? {attack:attacks.view} : {}),
             ...(scrolling ? { scrollingBackground: scrolling.snapshot() } : {}),
             ...(heat ? { heat: heat.snapshot() } : {}) }; },
           results() { return { tick }; },
@@ -266,7 +273,8 @@ export function createConnectedPreview(sourceSections, { mapId, model, assetCata
     isTower, primaryDocument: {
       ...primarySection.document,
       cameraZoom: root.document.cameraZoom ?? 1,
-      ...(isTower ? {} : { playerSprites: root.document.playerSprites, player2Sprites: root.document.player2Sprites,
+      ...(isTower ? {} : { playerAttack: root.document.playerAttack, player2Attack: root.document.player2Attack,
+        playerSprites: root.document.playerSprites, player2Sprites: root.document.player2Sprites,
         movementMode: root.document.movementMode, jumpsPerAirtime: root.document.jumpsPerAirtime,
         forwardSpeed: root.document.forwardSpeed, bumpOnJump: root.document.bumpOnJump, playerLives: root.document.playerLives,
         player2Lives: root.document.player2Lives }),
@@ -344,17 +352,18 @@ export function connectedSkin(preview, artwork, preferredControlMode) {
         help.textContent = preview.primaryDocument.movementMode === "side-view"
           ? `Side-view preview: Left/Right or A/D move; ${controlMode === "keyboard-mouse" ? "right-click jumps/flaps"
             : controlMode === "keyboard-only" ? "Space jumps/flaps" : "select Keyboard Only or Keyboard + Mouse to jump/flap"}; in-cycle presses add lift without restarting the wings.`
-          : "Connected preview: Arrows/WASD move. Opt-in Heat Fields affect health; combat, dodge and lighting are not simulated.";
+          : "Connected preview: Arrows/WASD move. Opt-in Heat Fields affect health; F / left click / RT attacks when enabled.";
       };
       updateHelp();
       host.slots.get("controls")?.append(help);
       const keys = new Set();
-      const dispatchMovement = () => host.dispatchInput(heldMovement(keys));
+      const dispatchMovement = () => host.dispatchInput({ ...heldMovement(keys), ...attack?.intent() });
       const dispatchFlap = input => {
         dispatchMovement();
         host.dispatchInput({ ...input, duringWingbeat: playerRenderer.flapping });
       };
       const listeners = new AbortController();
+      const attack = attackPlayer(canvas, listeners.signal, preview.primaryDocument, preview.playerIndex, artwork);
       const codes = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0],
         ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
       const neutral = () => { keys.clear(); host.dispatchInput({ type: "move", x: 0, y: 0 }); };
@@ -398,7 +407,8 @@ export function connectedSkin(preview, artwork, preferredControlMode) {
           context.imageSmoothingEnabled = false;
           context.setTransform(ratio * zoom, 0, 0, ratio * zoom, -camera.x * ratio * zoom, -camera.y * ratio * zoom);
           preview.drawWorld(context, artwork, snapshot.heat?.seconds ?? 0, snapshot.scrollingBackground);
-          playerRenderer.draw(context, snapshot.player, camera, zoom, snapshot.tick);
+          if (attack) attack.draw(context, playerRenderer, snapshot.player, camera, zoom, snapshot);
+          else playerRenderer.draw(context, snapshot.player, camera, zoom, snapshot.tick);
           if (snapshot.heat) {
             if (preview.scrolling) preview.scrolling.drawCopies(context, () => preview.heatScene.drawHealth(context, snapshot.heat));
             else preview.heatScene.drawHealth(context, snapshot.heat);

@@ -1,7 +1,7 @@
 import { compileHandler } from "./language.mjs";
 export { maxSourceBytes } from "./language.mjs";
 export const adjunctPath = id => `adjuncts/${id}.js`;
-export const adjunctEvents = Object.freeze(["tick", "zone.enter"]);
+export const adjunctEvents = Object.freeze(["tick", "zone.enter", "attack.started", "attack.released", "attack.hit", "attack.expired", "attack.ready", "player.defeated"]);
 export const adjunctCapabilities = Object.freeze(["score.add", "match.complete"]);
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const fail = message => { throw new TypeError(message); };
@@ -111,7 +111,7 @@ export function createAdjunctSession(programs) {
     const orderedZones = [...zones.values()].sort((a, b) => compare(a.levelId, b.levelId) || compare(a.zoneId, b.zoneId));
     let inside = new Set(), complete = false, fault;
     function compare(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
-    return { step({ tick, ticksPerSecond, levelId, players, addScore, finish }) {
+    return { step({ tick, ticksPerSecond, levelId, players, addScore, finish, attackEvents = [] }) {
             if (fault)
                 throw fault;
             if (complete || !programs.length)
@@ -166,6 +166,7 @@ export function createAdjunctSession(programs) {
                 }
             }
             dispatch({ type: "tick", tick, ticksPerSecond, playerIds });
+            for (const event of attackEvents) dispatch({ ...event, tick, ticksPerSecond, playerIds });
             const next = new Set();
             for (const z of orderedZones) {
                 if (complete || z.levelId !== levelId)
