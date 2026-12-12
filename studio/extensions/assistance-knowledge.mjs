@@ -62,13 +62,21 @@ export const features = {
     limit: "Hidden and locked layers block placement. Use Select for individual edits.",
     engine: "Placed objects count toward capacity. Export depends on their types."
   },
+  creator: {
+    editors: grid, match: /\b(?:ai[ -]?creator|creator tab|adjuncts?|(?:generate|revis\w*|test|restore|download) (?:a |the |my )?draft|apply to game|use error in request|api request|custom (?:code|rules?)|javascript|write (?:some )?code|(?:award|give|earn|add|score)\b.{0,40}\bpoints?|score\.add|match\.complete|zone\.enter|player\.defeated)\b|\.js\b/i,
+    where: "AI Creator is a separate right sidebar tab for single-section Generic Grid. AI Assistance explains controls. Hosted AI Creator drafts one restricted JavaScript file (adjunct) per feature and shares Daily Usage. Local Studio has Import JavaScript, manual editing, Test draft and Apply to game. AI Assistance and AI generation require hosted Studio.",
+    steps: "Hosted: New > Feature request > Generate draft. To revise, keep the draft open or select its file under Game adjunct, describe the change and choose Revise draft. Review and Test draft, then Apply to game, adjust exposed settings in Inspector and Save Level. A revision updates the same file. Restore draft steps back through recent AI versions in this editor session. Undo covers applied edits.",
+    combines: "Test draft simulates only the edited file for up to ten seconds with two sample players, zone entries and sample Attack events. It costs no prompt and checks neither live physics nor multiplayer. Use error in request prepares an editable repair request. If a capability is missing, Download API request TXT saves the gap for review.",
+    limit: "Up to eight files. Events include tick, zone.enter, attack.started, attack.released, attack.hit, attack.expired, attack.ready and player.defeated. Commands can only award positive points (score.add) or end the match (match.complete). Enable Attack for real hits. On a hit or defeat, playerId is the attacker and targetId is the target. Engine handles damage. No new controls, graphics or Engine APIs are installed.",
+    engine: "Export Game includes applied and saved files and settings. Download draft ZIP is a handoff, not a playable Engine package."
+  },
   attack: {
-    editors: grid, match: /\b(?:attack\w*|combat|projectiles?|hitboxes?|fireballs?)\b/i,
-    where: "Generic Grid > Player Settings > Attack > Enable Attack",
-    steps: "Choose the player and Stationary, Expanding or Traveling. Choose a player PNG or character GIF and an optional PNG/GIF effect. Press Preview, adjust the handles or fields, then Save Level.",
-    combines: "Use F, left click to aim and attack, or controller RT in Play. Works in top-down and side-view, including while jumping. Player 2 inherits unless Use Player 1 attack is cleared.",
-    limit: "One preview player. Generic Grid supplies player targets in multiplayer. Heat and collider settings are separate.",
-    engine: "Requires the matching Attack branch of Engine to host. Assigned GIFs export as animation sheets."
+    editors: grid, match: /\b(?:attack\w*|combat|projectiles?|hitboxes?|fireballs?|(?:on|per|each|every) hit|cooldown|damage per hit|hit players|repeat while held|effect behaviou?r|stationary|travell?ing effect|expanding effect|player\.defeated)\b/i,
+    where: "Generic Grid including the Joust starter, both top-down and side-view. Top toolbar > Player Settings > choose Player 1 or Player 2 > Attack > Enable Attack. Off on old levels. For separate Player 2 settings clear Use Player 1 attack.",
+    steps: "No artwork needed. Keep Use current pose and Built-in effect or assign a left-facing player PNG or character GIF and a right-facing effect PNG or GIF. Press Preview or scrub Preview time. Drag blue for origin, gold for radius, green for traveling distance or purple for arc. Save Level keeps edits.",
+    combines: "Effect behavior: Stationary follows the player at a fixed radius. Expanding grows from Start radius to End radius. Traveling moves forward until Distance or Effect time runs out. Changing behavior resets effect defaults. In focused Play press F, left click to aim and attack, or use controller RT. Jump and flap are separate.",
+    limit: "Damage per hit defaults to 20 once per target. Check Hit players, Pass through solids and Pass through targets. Cooldown defaults to 500 ms. Repeat while held is optional. Release (ms) cannot exceed Pose (ms) or Cooldown (ms). Heat Fields are a separate hazard. Studio Play previews one player. Test actual player hits in Engine multiplayer.",
+    engine: "Assigned player and Attack GIFs become PNG animation sheets within export limits. A GIF placed directly on the map is different."
   },
   movement: {
     editors: grid, match: /\b(?:flap\w*|fly\w*|flight|jump\w*|gravity|side[ -]?(?:view|scroll\w*)|speed|move\w*|rider|gif\w*|animat\w*|lives|respawn\w*|player 2)\b/i,
@@ -92,7 +100,7 @@ export const features = {
     steps: "Check for one active level with one active section at the origin, two distinct unobstructed starts and compatible artwork. Preserve the original draft before simplifying a project.",
     combines: "Tile Paint is supported subject to collider dimensions. Save Level and Play alone do not prove online compatibility.",
     limit: "Engine ZIP rejects heat and health, custom lives, scrolling backgrounds and placed GIF objects. Assigned player and Attack GIF clips must fit 256 frames and a 2048 × 2048 sheet.",
-    engine: "Top-down and Side-view Jump / Flap export to the matching Engine branch. Skyriders is a separate project, not a way to convert a Generic Grid game."
+    engine: "Top-down and Side-view Jump / Flap export to an Engine with Attack and adjunct support. Skyriders is a separate project, not a way to convert a Generic Grid game."
   },
   tower: {
     editors: ["astraeum-floor-v2"], match: /\b(?:astraeum|tower|aries|exit\w*|rune\w*|slime\w*|chest\w*|stair\w*|campaign|export\w*|publish\w*)\b/i,
@@ -123,7 +131,7 @@ export const features = {
     where: "Save Level, Play and AI Assistance. Hosted Studio opens AI Assistance by default. Selecting or placing an object opens Inspector. Select Inspector beside it for manual access. Return to AI Assistance to resume your draft. Opening a tab uses no prompts.",
     steps: "Preserve unsaved edits on an error. Ask for the specific warning without secrets. Check missing or blocked starts and collision boxes when Play fails. Never recommend reloading an unsaved draft.",
     combines: "Copy and Download TXT under a reply include your prompt and that answer. Thread TXT downloads all saved exchanges in order. Include editor context is optional.",
-    limit: "AI provides guidance only. One active request per account, 100 prompts per account and 1,000 shared per day. Daily Usage shows personal usage. Green through 90%, yellow above 90%, red at full. Limits reset at midnight UTC. Failed or stopped attempts can count.",
+    limit: "AI Assistance provides guidance only. AI Creator can draft game rules in supported Generic Grid games. One active request per account, 100 prompts per account and 1,000 shared per day. Daily Usage shows personal usage. Green through 90%, yellow above 90%, red at full. Limits reset at midnight UTC. Failed or stopped attempts can count.",
     engine: "Saving a draft is separate from exporting or publishing."
   }
 };

@@ -1,6 +1,23 @@
+import { features } from "./assistance-knowledge.mjs";
+
 // Only check focused setup requests. A comparison, a different editor, a
 // request to remove an effect or a multi-feature diagnosis needs a free reply.
 const checks = {
+  defaultArt: {
+    required: [/use current pose/i, /built-in effect/i, /preview/i],
+    conflicts: /(?:must|need to|have to) (?:import|upload|draw|create) /i,
+    answer: "You can preview an attack without making any artwork. In Generic Grid, open Player Settings, select Player 1, expand Attack and check Enable Attack. Leave Use current pose and Built-in effect selected. Click Preview. In Play, press F to try it."
+  },
+  revision: {
+    required: [/revise draft/i, /test draft/i, /apply to game/i, /save level/i],
+    conflicts: /(?:choose|click|select) new\b|(?:create|generate) a new (?:file|adjunct)|automatically (?:saves|applies)/i,
+    answer: "In hosted Studio, open AI Creator in your single-section Generic Grid game. Keep the current draft open or select its file under Game adjunct. Describe the change and click Revise draft. Review the changes and click Test draft. Use Restore draft to step back, or choose Apply to game and Save Level to keep the revision."
+  },
+  hitPoints: {
+    required: [/ai creator/i, /attack\.hit/i, /test draft/i, /apply to game/i, /save level/i],
+    conflicts: /heat field|player\.defeated instead|automatically (?:saves|applies)/i,
+    answer: "In a single-section Generic Grid game, enable Attack in Player Settings and check Hit players. In hosted AI Creator, choose New and ask “Award the attacker points on each attack.hit. Make the points per hit editable.” Choose Generate draft, then Test draft. Review the sample scores, choose Apply to game, set the points in Inspector and Save Level. Test real hits with two players in Engine."
+  },
   ice: {
     required: [/\buniform\b/i, /attach heat field/i, /solid|collid|collision/i, /damage per second|dps/i],
     conflicts: /(?:use|add|place|need|require|create|put|import) (?:a |an )?(?:separate|hidden|second|another|extra|background) (?:image|heat|source|png|artwork)|(?:cannot|can't|can't use|cannot use|avoid|disable|not use) (?:the )?uniform|turn (?:off|down) (?:the )?(?:solid|collis)|(?:choose|select|use|switch to) color based/i,
@@ -40,6 +57,19 @@ export function answerCheck(question, editor, context) {
   if (!/\b(how|why|can|want|make|need|does|could|should|is|do|what)\b/.test(q) ||
       /\b(compare|versus|vs|difference|explain|translate|code|script|instead of|skyriders|api key)\b/.test(q) ||
       editor === "skyriders" || q.length > 350 || (q.match(/\?/g) ?? []).length > 1) return;
+  const attack = features.attack.match.test(q);
+  const creator = features.creator.match.test(q);
+  if (attack || creator) {
+    if (editor === "astraeum-floor-v2" || /\b(export\w*|publish\w*|engine|zip|local\w*|broken|error|fail\w*|why|prevent|stop|disable|remove)\b/.test(q)) return;
+    if (attack && !creator && /\b(?:try|test|preview|use)\b/.test(q) &&
+        /\bwithout (?:\w+ ){0,3}(?:artwork|art|pngs?|gifs?|sprites?|assets?)\b/.test(q)) return checks.defaultArt;
+    if (context.activeSections > 1) return;
+    if (creator && !attack && /^(?:how (?:do|can) i|can i) (?:revise|edit|update|change) (?:an? |my |the )?(?:existing |applied )?(?:ai creator )?(?:adjunct|draft|game rule)\??$/.test(q)) return checks.revision;
+    if (attack && /\b(?:award|give|earn|add|score)\b.{0,30}\bpoints?\b/.test(q) &&
+        /\b(?:per hit|on (?:each |every |an? )?(?:attack[. ])?hit|when (?:an? |my )?attack hits)\b/.test(q) &&
+        !/\b(?:only|once|instead|bonus|combo|extra|zone|defeat\w*|miss\w*|without)\b/.test(q)) return checks.hitPoints;
+    return;
+  }
   if (/\b(export\w*|publish\w*|engine|online|multiplayer|zip)\b/.test(q)) {
     if (editor !== "astraeum-floor-v2" && /\b(fly\w*|flight|side[ -](view|scroll\w*)|flap\w*)\b/.test(q) &&
         /\b(why|can|could|won't|fail\w*)\b/.test(q)) return checks.flying;

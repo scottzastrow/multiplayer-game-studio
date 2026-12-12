@@ -1927,7 +1927,13 @@ const server = createServer(async (request, response) => {
       if (request.method !== "POST") return send(response, 405, { error: "Use POST." });
       if (!secret) return send(response, 503, { error: "AI Assistance is not configured on this server." });
       let body;
-      try { body = await readJson(request, 16000); }
+      try {
+        // Revisions include bounded JavaScript and a settings declaration.
+        body = await readJson(request, 64_000);
+        if (body?.action !== "create" && Buffer.byteLength(JSON.stringify(body)) > 16_000) {
+          throw new RangeError("Question too long");
+        }
+      }
       catch { return send(response, 400, { error: "Invalid request. Try a shorter question." }); }
       assistant ??= createAssistance({ path: resolve(workspacesDirectory, "assistance.sqlite"), secret });
       await assistant.handle(key, body, response, send);

@@ -1,4 +1,4 @@
-import { generateAdjunct } from "./creator-generation.mjs";
+import { creatorInput, generateAdjunct } from "./creator-generation.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { checkedAnswer } from "./assistance-checks.mjs";
 import { prepareGuide } from "./assistance-guide.mjs";
@@ -72,6 +72,11 @@ export function createAssistance({ path, secret, requestAI = fetch, now = Date.n
     if (!quota.remaining) return fail(429, (quota.shared ? "Studio's shared" : "Your") + " daily AI limit was reached. Try again after midnight UTC.");
     if (active.size >= 4) return fail(429, "Studio is answering other questions. Try again shortly.");
     if (response.destroyed) return;
+    let creator;
+    if (action === "create") {
+      try { creator = creatorInput(body); }
+      catch (error) { return fail(400, error.message); }
+    }
     const prompt = question.trim();
     // The hosted server is a single Node process. Reserve synchronously,
     // before awaiting the network. Stop and failed attempts count too.
@@ -85,7 +90,7 @@ export function createAssistance({ path, secret, requestAI = fetch, now = Date.n
     try {
       if (action === "create") {
         try {
-          const draft = await generateAdjunct(requestAI,secret,cancel.signal,prompt,body.references);
+          const draft = await generateAdjunct(requestAI,secret,cancel.signal,creator);
           return send(response,200,{...draft,...limits(account)});
         } catch (error) {
           return fail(422,"Draft could not be prepared: " + error.message);

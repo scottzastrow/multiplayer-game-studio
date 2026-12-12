@@ -62,7 +62,10 @@ export function mountAssistance(getContext, getGame = () => null, hosted = true)
   const question = $("ai-question"), submit = $("ai-send"), status = $("ai-status");
   const welcome = $("ai-welcome"), clear = $("ai-clear"), save = $("ai-download");
   const creator = $("creator-panel");
-  const refreshCreator = mountCreator(creator,inspector,getGame,hosted);
+  const refreshCreator = mountCreator(creator, inspector, getGame, hosted, download, data => {
+    usageVersion++;
+    quota(data);
+  });
   const tabs = [$("inspector-tab"), $("ai-tab"), $("creator-tab")];
   tabs[1].hidden=!hosted;
   let project, busy, loaded = false, messages = [], scroll = 0;
@@ -79,8 +82,9 @@ export function mountAssistance(getContext, getGame = () => null, hosted = true)
     inspector.hidden = index !== 0;
     creator.hidden = index !== 2;
     if (index===2) refreshCreator();
-    pane.hidden = grip.hidden = index !== 1;
-    sidebar.classList.toggle("ai-open", index === 1);
+    pane.hidden = index !== 1;
+    grip.hidden = index === 0;
+    sidebar.classList.toggle("ai-open", index !== 0);
     sidebar.scrollTop = index ? 0 : scroll;
     if (index === 1 && !loaded && !busy) request("load");
     else if (index === 1) refreshUsage();
